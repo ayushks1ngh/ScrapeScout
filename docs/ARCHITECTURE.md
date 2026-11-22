@@ -2,7 +2,7 @@
 
 ## Current state (as of Phase 0)
 ```
-scout.py                  CLI (rich UI, menu, orchestration; ~1170 lines, monolithic)
+openscrapper.py                CLI (rich UI, menu, orchestration; ~1170 lines, monolithic)
 app/scrapers/
   fetch.py                tiered fetch: http -> stealth -> browser (Scrapling), legacy httpx
   ai.py                   optional LLM extraction (ScrapeGraphAI), uses fetch() for pages
@@ -28,7 +28,7 @@ Principles:
 - Everything fetches through `fetch()`; no scraper talks to the network directly.
 - LLM use is optional and last-resort, to control cost and keep the tool usable offline.
 - One lead schema shared by all scrapers and the exporter.
-- `scout.py` shrinks to UI only; logic moves into `app/`.
+- `openscrapper.py` shrinks to UI only; logic moves into `app/`.
 
 ## Phase 3-4 modules
 - `app/lead/`: `detect.py` (URL -> platform/account), `any_url.py` (`lead_from_url`)
@@ -48,7 +48,7 @@ Each platform keeps its existing parser (tier 1). When it returns nothing or an 
 | 1 `primary` | the platform's own parser (regex / embedded JSON) | free |
 | 2 `generic` | structured data on the page: JSON-LD, OpenGraph, `<meta>` | free |
 | 3 `learned` | CSS selectors previously learned for this platform (SQLite) | free |
-| 4 `llm` | ScrapeGraphAI extraction (`ai.py`), only if `SCOUT_LLM` is set | paid/slow |
+| 4 `llm` | ScrapeGraphAI extraction (`ai.py`), only if `OPENSCRAPPER_LLM` is set | paid/slow |
 
 Learning: when tier 4 succeeds, `induce` locates each returned value in the DOM and derives a CSS selector for it. Selectors are stored per `(platform, field)` and become tier 3 on the next run, so the LLM is paid for once per layout change, not once per lead.
 

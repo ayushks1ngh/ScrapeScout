@@ -1,58 +1,36 @@
-"""
-Shared Scraper Utilities
-
-Common functions used across all platform scrapers.
-
-Provides:
-- extract_email() — regex-based email extraction from text
-- extract_phone() — phone number extraction from text
-- parse_abbreviated_number() — converts "11.5K", "2.3M" to integers
-"""
+"""Small text helpers shared by the platform scrapers."""
 
 import re
-from typing import List
+
+_EMAIL_RE = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}')
+_PHONE_RE = re.compile(r'\+?\(?\d[\d\s().-]{8,}\d')
+_SUFFIX = {'k': 10**3, 'm': 10**6, 'b': 10**9}
 
 
 def extract_email(text: str) -> str:
-    """Extract first email address from text."""
-    if not text:
-        return ''
-    pattern = r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b'
-    matches = re.findall(pattern, text)
-    return matches[0] if matches else ''
+    """Return the first email address found in text, or ''."""
+    m = _EMAIL_RE.search(text or '')
+    return m.group(0) if m else ''
 
 
 def extract_phone(text: str) -> str:
-    """Extract first phone number (10+ digits) from text."""
-    if not text:
-        return ''
-    patterns = [
-        r'\+?\d{1,3}[-.\s]?\(?\d{1,4}\)?[-.\s]?\d{1,4}[-.\s]?\d{1,9}',
-        r'\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}',
-        r'\d{3}[-.\s]?\d{3}[-.\s]?\d{4}',
-    ]
-    for pattern in patterns:
-        matches = re.findall(pattern, text)
-        if matches:
-            phone = re.sub(r'[^\d+]', '', matches[0])
-            if len(phone) >= 10:
-                return phone
+    """Return the first phone-like number with at least 10 digits, digits and a leading + only."""
+    for m in _PHONE_RE.finditer(text or ''):
+        cleaned = ('+' if m.group(0).lstrip('(').startswith('+') else '') + re.sub(r'\D', '', m.group(0))
+        if len(re.sub(r'\D', '', cleaned)) >= 10:
+            return cleaned
     return ''
 
 
-def parse_abbreviated_number(s: str) -> int:
-    """Parse abbreviated numbers like 11M, 7.5K, 1.2B into integers."""
-    s = s.strip().replace(',', '')
-    multipliers = {'K': 1_000, 'M': 1_000_000, 'B': 1_000_000_000}
-
-    for suffix, mult in multipliers.items():
-        if s.upper().endswith(suffix):
-            try:
-                return int(float(s[:-1]) * mult)
-            except (ValueError, IndexError):
-                return 0
-
+def parse_abbreviated_number(value: str) -> int:
+    """Turn '11M', '7.5k', '1,204' into an int. Unparseable input gives 0."""
+    s = (value or '').strip().replace(',', '').lower()
+    if not s:
+        return 0
+    factor = _SUFFIX.get(s[-1], 1)
+    if factor != 1:
+        s = s[:-1]
     try:
-        return int(float(s))
+        return int(float(s) * factor)
     except ValueError:
         return 0

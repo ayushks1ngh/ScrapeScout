@@ -6,7 +6,15 @@
 
 > **Early access** — OpenScrapper is a CLI tool right now. A full web app with dashboard, CRM, and team features is in development. Looking for testers and feedback. Join the [Discord](https://discord.gg/eneDNUbzcc) or open an issue.
 
-Lead generation tool for appointment setters. Scrapes profiles from 8 platforms, enriches them with verified emails using SMTP verification and company domain detection, and exports to CSV.
+Lead generation for appointment setters and outbound sales, built around scrapers that repair themselves when sites change. Describe the leads you want in plain English, or paste any URL, and OpenScrapper finds, enriches, verifies, scores and exports them.
+
+## What makes it different
+
+- **Self-healing scrapers**: a tiered engine (primary parser, structured data, learned selectors, optional LLM) that keeps returning correct leads after a layout change and caches the fix.
+- **Natural-language prospecting**: `openscrapper find "yoga studio owners in Austin with 5k+ followers on instagram"` plans the search, discovers candidates, scrapes, enriches and ranks them.
+- **Any-URL leads**: `openscrapper lead <url>` turns any page into a normalized lead, with platform detection and a generic extractor.
+- **Lead quality layer**: cross-platform identity matching, de-duplication and confidence scoring.
+- **Health reporting**: see which scrapers healed and which tier served each lead.
 
 ![OpenScrapper CLI](screenshot.png)
 
@@ -126,11 +134,9 @@ No paid API required. Optional Hunter.io support for additional coverage.
 
 [Discord](https://discord.gg/eneDNUbzcc)
 
-## Credits
+## Acknowledgements
 
-- Originally forked from [kiryano/Scout](https://github.com/kiryano/Scout) (MIT). The original copyright notice is kept in `LICENSE`.
-- Fetching and anti-bot handling: [Scrapling](https://github.com/D4Vinci/Scrapling) by D4Vinci.
-- Optional AI-based extraction: [ScrapeGraphAI](https://github.com/ScrapeGraphAI/Scrapegraph-ai).
+OpenScrapper began as a fork of [kiryano/Scout](https://github.com/kiryano/Scout) (MIT) and has since been substantially reworked and extended. The original copyright notice is kept in `LICENSE`, as the license requires. It also builds on [Scrapling](https://github.com/D4Vinci/Scrapling) for fetching and anti-bot handling and, optionally, [ScrapeGraphAI](https://github.com/ScrapeGraphAI/Scrapegraph-ai) for LLM extraction. See [`docs/CREDITS.md`](docs/CREDITS.md).
 
 ## Docs
 

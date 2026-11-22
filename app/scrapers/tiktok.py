@@ -1,99 +1,67 @@
+"""TikTok profiles, read from the page's embedded rehydration JSON."""
+
 import json
 import logging
 import re
-from datetime import datetime
 from typing import Dict, Optional
 
-import httpx
-from app.scrapers.fetch import get as fetch_get
 from app.healing.engine import heal
-
-from app.scrapers.stealth import random_user_agent, get_httpx_proxy
+from app.scrapers.fetch import get as fetch_get
+from app.scrapers.stealth import random_user_agent
 from app.scrapers.utils import extract_email
 
 logger = logging.getLogger(__name__)
 
-_client = None
+_STATE_RE = re.compile(
+    r'<script\s+id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>(.*?)</script>', re.DOTALL)
 
 
-def _get_client():
-    global _client
-    if _client is None:
-        proxy = get_httpx_proxy()
-        _client = httpx.Client(follow_redirects=True, timeout=20, proxy=proxy)
-    return _client
-
-
-def _build_headers() -> dict:
+def _headers() -> dict:
     return {
         'User-Agent': random_user_agent(),
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         'Accept-Language': 'en-US,en;q=0.9',
-        'Accept-Encoding': 'gzip, deflate',
         'Sec-Fetch-Mode': 'navigate',
-        'Sec-Fetch-Site': 'none',
         'Sec-Fetch-Dest': 'document',
-        'Sec-Ch-Ua-Mobile': '?0',
-        'Sec-Ch-Ua-Platform': '"Windows"',
     }
 
 
 def scrape_tiktok_profile(username: str) -> Optional[Dict]:
-    """Scrape TikTok profile. Returns profile dict or None."""
+    """Return a lead dict for @username, or None."""
     url = f'https://www.tiktok.com/@{username}'
-    logger.info(f"Scraping TikTok profile: {url}")
-
+    logger.info("Scraping TikTok profile: %s", url)
     try:
-        resp = fetch_get(url, headers=_build_headers())
-    except Exception as e:
-        logger.error(f"Request error for @{username}: {e}")
+        resp = fetch_get(url, headers=_headers())
+    except Exception as exc:
+        logger.error("Request error for @%s: %s", username, exc)
         return None
     if resp.status != 200:
-        logger.error(f"HTTP error for @{username}: {resp.status}")
+        logger.error("HTTP %s for @%s", resp.status, username)
         return None
 
-    html = resp.text
-
-    profile = heal('tiktok', url, html,
-                   primary=lambda h: _parse_profile(h, username, url)).lead
-    if profile:
-        logger.info(
-            f"Scraped @{username}: {profile.get('full_name', '')} | "
-            f"{profile.get('follower_count', 0)} followers"
-        )
-    return profile
+    lead = heal('tiktok', url, resp.text,
+                primary=lambda html: _parse_profile(html, username, url)).lead
+    if lead:
+        logger.info("Scraped @%s: %s | %s followers", username,
+                    lead.get('full_name', ''), lead.get('follower_count', 0))
+    return lead
 
 
 def _parse_profile(html: str, username: str, url: str) -> Optional[Dict]:
-    """TikTok's embedded rehydration JSON (primary parser)."""
-
-    match = re.search(
-        r'<script\s+id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>(.*?)</script>',
-        html,
-        re.DOTALL,
-    )
-    if not match:
-        logger.warning(f"Could not find rehydration data for @{username}")
+    """Primary parser: pull user and stats out of the rehydration blob."""
+    blob = _STATE_RE.search(html)
+    if not blob:
+        logger.warning("No rehydration data for @%s", username)
         return None
-
     try:
-        data = json.loads(match.group(1))
-    except json.JSONDecodeError as e:
-        logger.error(f"JSON parse error for @{username}: {e}")
+        info = json.loads(blob.group(1))['__DEFAULT_SCOPE__']['webapp.user-detail']['userInfo']
+    except (json.JSONDecodeError, KeyError, TypeError) as exc:
+        logger.error("Unreadable rehydration data for @%s: %s", username, exc)
         return None
 
-    try:
-        user_detail = data['__DEFAULT_SCOPE__']['webapp.user-detail']
-        user_info = user_detail['userInfo']
-        user = user_info.get('user', {})
-        stats = user_info.get('stats', {})
-    except (KeyError, TypeError) as e:
-        logger.error(f"Unexpected JSON structure for @{username}: {e}")
-        return None
-
+    user, stats = info.get('user') or {}, info.get('stats') or {}
     bio = user.get('signature', '')
-
-    profile = {
+    return {
         'platform': 'tiktok',
         'username': user.get('uniqueId', username),
         'full_name': user.get('nickname', ''),
@@ -106,5 +74,3 @@ def _parse_profile(html: str, username: str, url: str) -> Optional[Dict]:
         'likes_count': stats.get('heartCount', 0),
         'video_count': stats.get('videoCount', 0),
     }
-
-    return profile

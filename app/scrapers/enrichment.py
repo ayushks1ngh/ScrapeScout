@@ -241,7 +241,7 @@ class LeadEnricher:
 
             random_delay(0.3, 0.8)
 
-        # Regex found nothing: let the LLM read the site (only if SCOUT_LLM is set)
+        # Regex found nothing: let the LLM read the site (only if OPENSCRAPPER_LLM is set)
         if not result['email'] and ai_enabled():
             ai = ai_enrich_website(website)
             if ai.get('email') and self._is_valid_email(ai['email']):
@@ -323,8 +323,8 @@ class LeadEnricher:
         try:
             with smtplib.SMTP(timeout=10) as smtp:
                 smtp.connect(mx_host, 25)
-                smtp.helo('scout-verify.local')
-                smtp.mail('verify@scout-verify.local')
+                smtp.helo('openscrapper-verify.local')
+                smtp.mail('verify@openscrapper-verify.local')
                 code, msg = smtp.rcpt(email)
 
                 if code == 250:

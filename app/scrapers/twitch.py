@@ -1,150 +1,88 @@
-"""
-Twitch Profile Scraper
+"""Twitch channels via the public GraphQL endpoint (no login)."""
 
-Fetches public Twitch user profiles via the Twitch GQL API.
-Extracts follower counts, bio, stream status, and social links.
-
-Features:
-- Uses public GraphQL endpoint (no auth required)
-- Extracts social links from channel panels
-- Detects live/offline status
-"""
+import logging
+from typing import Dict, Optional
 
 import requests
-from typing import Dict, Optional
-import logging
-import re
 
-from app.scrapers.stealth import random_user_agent, get_requests_proxies
+from app.scrapers.stealth import get_requests_proxies, random_user_agent
 from app.scrapers.utils import extract_email
 
 logger = logging.getLogger(__name__)
 
+GQL_URL = 'https://gql.twitch.tv/gql'
 CLIENT_ID = 'kimne78kx3ncx6brgo4mv6wki5h1ko'
+
+_QUERY = """
+query Channel($login: String!) {
+  user(login: $login) {
+    login displayName description
+    followers { totalCount }
+    roles { isPartner isAffiliate }
+    channel { socialMedias { name url } }
+  }
+}
+"""
+
+
+def _post(payload: dict, headers: dict) -> requests.Response:
+    """POST through the configured proxy, falling back to a direct call if it fails."""
+    proxies = get_requests_proxies()
+    try:
+        return requests.post(GQL_URL, headers=headers, json=payload, timeout=20, proxies=proxies)
+    except (requests.exceptions.ProxyError, requests.exceptions.ConnectionError) as exc:
+        if not proxies:
+            raise
+        logger.warning("Proxy failed for Twitch, retrying direct: %s", exc)
+        return requests.post(GQL_URL, headers=headers, json=payload, timeout=20)
 
 
 def scrape_profile(username: str) -> Optional[Dict]:
-    """
-    Fetch Twitch channel data using GQL API.
-
-    Args:
-        username: Twitch username
-    """
-    username = username.lower().strip()
-
-    headers = {
-        'Client-ID': CLIENT_ID,
-        'User-Agent': random_user_agent(),
-        'Accept': 'application/json',
-    }
-
-    query = """
-    query {
-        user(login: "%s") {
-            id
-            login
-            displayName
-            description
-            followers {
-                totalCount
-            }
-            roles {
-                isPartner
-                isAffiliate
-            }
-            channel {
-                socialMedias {
-                    name
-                    url
-                }
-            }
-        }
-    }
-    """ % username
+    """Return a lead dict for a Twitch channel, or None."""
+    username = username.strip().lower()
+    headers = {'Client-ID': CLIENT_ID, 'User-Agent': random_user_agent(),
+               'Accept': 'application/json'}
+    payload = {'query': _QUERY, 'variables': {'login': username}}
 
     try:
-        proxies = get_requests_proxies()
-        try:
-            r = requests.post(
-                'https://gql.twitch.tv/gql',
-                headers=headers,
-                json={'query': query},
-                timeout=20,
-                proxies=proxies
-            )
-        except (requests.exceptions.ProxyError, requests.exceptions.ConnectionError) as e:
-            if proxies:
-                logger.warning(f"Proxy failed for Twitch, retrying direct: {e}")
-                r = requests.post(
-                    'https://gql.twitch.tv/gql',
-                    headers=headers,
-                    json={'query': query},
-                    timeout=20
-                )
-            else:
-                raise
-
-        if r.status_code != 200:
-            logger.error(f"Twitch API error {r.status_code} for {username}")
+        resp = _post(payload, headers)
+        if resp.status_code != 200:
+            logger.error("Twitch API error %s for %s", resp.status_code, username)
             return None
-
-        data = r.json()
-
-        if 'errors' in data:
-            logger.error(f"Twitch GQL error for {username}: {data['errors']}")
+        body = resp.json()
+        if 'errors' in body:
+            logger.error("Twitch GQL error for %s: %s", username, body['errors'])
             return None
-
-        user_data = data.get('data', {}).get('user')
-        if not user_data:
-            logger.error(f"Twitch user {username} not found")
+        user = (body.get('data') or {}).get('user')
+        if not user:
+            logger.error("Twitch user %s not found", username)
             return None
-
-        return _format_profile(user_data, username)
-
+        return _format_profile(user, username)
     except requests.exceptions.Timeout:
-        logger.error(f"Timeout fetching Twitch profile {username}")
-        return None
-    except requests.exceptions.RequestException as e:
-        logger.error(f"Error fetching Twitch profile {username}: {e}")
-        return None
-    except Exception as e:
-        logger.error(f"Error parsing Twitch response for {username}: {e}")
-        return None
+        logger.error("Timeout fetching Twitch profile %s", username)
+    except requests.exceptions.RequestException as exc:
+        logger.error("Error fetching Twitch profile %s: %s", username, exc)
+    except Exception as exc:  # malformed JSON or unexpected shape
+        logger.error("Error parsing Twitch response for %s: %s", username, exc)
+    return None
 
 
 def _format_profile(data: dict, username: str) -> Dict:
-    """Format Twitch API response into standard profile format."""
-
-    bio = data.get('description', '') or ''
-
-    followers = data.get('followers', {})
-    follower_count = followers.get('totalCount', 0) if followers else 0
-
-    roles = data.get('roles', {}) or {}
-    is_partner = roles.get('isPartner', False)
-    is_affiliate = roles.get('isAffiliate', False)
-
-    links = []
-    channel = data.get('channel', {}) or {}
-    social_medias = channel.get('socialMedias', []) or []
-    for social in social_medias:
-        url = social.get('url', '')
-        if url:
-            links.append(url)
-
+    login = data.get('login', username)
+    bio = data.get('description') or ''
+    roles = data.get('roles') or {}
+    socials = (data.get('channel') or {}).get('socialMedias') or []
+    links = [s['url'] for s in socials if s.get('url')]
     return {
-        'username': data.get('login', username),
+        'platform': 'twitch',
+        'username': login,
         'full_name': data.get('displayName', ''),
         'bio': bio,
-        'email': _extract_email(bio),
-        'follower_count': follower_count,
-        'is_partner': is_partner,
-        'is_affiliate': is_affiliate,
+        'email': extract_email(bio),
+        'follower_count': (data.get('followers') or {}).get('totalCount', 0),
+        'is_partner': roles.get('isPartner', False),
+        'is_affiliate': roles.get('isAffiliate', False),
         'links': links[:5],
         'website': links[0] if links else '',
-        'platform': 'twitch',
-        'profile_url': f'https://twitch.tv/{data.get("login", username)}',
+        'profile_url': f'https://twitch.tv/{login}',
     }
-
-
-_extract_email = extract_email

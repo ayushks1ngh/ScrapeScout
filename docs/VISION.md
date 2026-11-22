@@ -1,6 +1,6 @@
 # Vision
 
-> Working name: **OpenScapper** (TBD, see DECISIONS D-001). Still shown as "Scout" in the CLI until renamed.
+> **OpenScrapper**.
 
 ## One line
 A lead-generation tool whose scrapers repair themselves, so it keeps working when sites change.

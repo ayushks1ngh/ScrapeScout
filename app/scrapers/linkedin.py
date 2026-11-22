@@ -1,158 +1,133 @@
-import json
+"""LinkedIn profiles through the logged-in Voyager API (needs an li_at session cookie)."""
+
 import logging
 import os
-import re
-from datetime import datetime
-from typing import Dict, Any, Optional
+from typing import Dict, Optional, Tuple
 
 import httpx
 
-from app.scrapers.stealth import random_user_agent, get_httpx_proxy
 from app.scrapers.utils import extract_email
 
 logger = logging.getLogger(__name__)
 
-_session_cache = {'client': None, 'csrf': None}
+FEED_URL = 'https://www.linkedin.com/feed/'
+PROFILE_API = 'https://www.linkedin.com/voyager/api/identity/dash/profiles'
+
+_session: Dict[str, object] = {}  # holds 'client' and 'csrf' once logged in
 
 
 def _get_li_cookie() -> Optional[str]:
     cookie = os.environ.get('LINKEDIN_COOKIE', '').strip()
+    if cookie and len(cookie) < 50:
+        logger.warning("LinkedIn cookie looks too short; it may be invalid")
+    return cookie or None
+
+
+def _new_client(timeout: int) -> Optional[httpx.Client]:
+    cookie = _get_li_cookie()
     if not cookie:
         return None
-    if len(cookie) < 50:
-        logger.warning("LinkedIn cookie seems too short - may be invalid")
-    return cookie
+    client = httpx.Client(follow_redirects=True, timeout=timeout)
+    client.cookies.set('li_at', cookie, domain='.linkedin.com')
+    return client
 
 
 def validate_cookie() -> dict:
-    """Check if LinkedIn cookie is valid."""
-    cookie = _get_li_cookie()
-    if not cookie:
+    """Report whether the configured cookie still opens the LinkedIn feed."""
+    client = _new_client(15)
+    if client is None:
         return {'valid': False, 'message': 'No cookie set'}
-
     try:
-        client = httpx.Client(follow_redirects=True, timeout=15)
-        client.cookies.set('li_at', cookie, domain='.linkedin.com')
-        resp = client.get('https://www.linkedin.com/feed/')
-
-        if resp.status_code == 200 and 'feed' in str(resp.url):
-            return {'valid': True, 'message': 'Cookie is valid'}
-        elif 'login' in str(resp.url) or 'authwall' in str(resp.url):
-            return {'valid': False, 'message': 'Cookie expired - please re-export'}
-        else:
-            return {'valid': False, 'message': f'Unexpected response: {resp.status_code}'}
-    except Exception as e:
-        return {'valid': False, 'message': f'Connection error: {str(e)}'}
+        resp = client.get(FEED_URL)
+    except Exception as exc:
+        return {'valid': False, 'message': f'Connection error: {exc}'}
+    final = str(resp.url)
+    if resp.status_code == 200 and 'feed' in final:
+        return {'valid': True, 'message': 'Cookie is valid'}
+    if 'login' in final or 'authwall' in final:
+        return {'valid': False, 'message': 'Cookie expired - please re-export'}
+    return {'valid': False, 'message': f'Unexpected response: {resp.status_code}'}
 
 
-def _get_session():
-    if _session_cache['client'] and _session_cache['csrf']:
-        return _session_cache['client'], _session_cache['csrf']
-
-    cookie = _get_li_cookie()
-    if not cookie:
+def _get_session() -> Tuple[Optional[httpx.Client], Optional[str]]:
+    if _session.get('client') and _session.get('csrf'):
+        return _session['client'], _session['csrf']
+    client = _new_client(20)
+    if client is None:
         return None, None
-
-    client = httpx.Client(follow_redirects=True, timeout=20)
-    client.cookies.set('li_at', cookie, domain='.linkedin.com')
-
-    resp = client.get('https://www.linkedin.com/feed/')
-
-    csrf = None
-    for c in client.cookies.jar:
-        if c.name == 'JSESSIONID':
-            csrf = c.value.strip('"')
-            break
-
+    client.get(FEED_URL)  # sets JSESSIONID, which doubles as the CSRF token
+    csrf = next((c.value.strip('"') for c in client.cookies.jar if c.name == 'JSESSIONID'), None)
     if not csrf:
         logger.error("Could not extract CSRF token from LinkedIn")
         return None, None
-
-    _session_cache['client'] = client
-    _session_cache['csrf'] = csrf
+    _session.update(client=client, csrf=csrf)
     return client, csrf
 
 
+def _summary(person: dict) -> str:
+    if person.get('summary'):
+        return person['summary']
+    multi = person.get('multiLocaleSummary')
+    return multi.get('en_US', '') if isinstance(multi, dict) else ''
+
+
 def scrape_linkedin_profile(username: str) -> Optional[Dict]:
-    """Scrape LinkedIn profile. Returns profile dict or None."""
-    cookie = _get_li_cookie()
-    if not cookie:
+    """Return a lead dict for a LinkedIn member, or None."""
+    if not _get_li_cookie():
         logger.error("LINKEDIN_COOKIE not set in .env")
         return None
-
     client, csrf = _get_session()
-    if not client or not csrf:
-        logger.error("Failed to initialize LinkedIn session. Cookie may be expired.")
+    if not client:
+        logger.error("Failed to start a LinkedIn session; the cookie may be expired")
         return None
 
-    logger.info(f"Scraping LinkedIn profile: {username}")
-
-    headers = {
-        'csrf-token': csrf,
-        'Accept': 'application/vnd.linkedin.normalized+json+2.1',
-        'x-li-lang': 'en_US',
-        'x-restli-protocol-version': '2.0.0',
-    }
-
-    url = f'https://www.linkedin.com/voyager/api/identity/dash/profiles?q=memberIdentity&memberIdentity={username}'
-
+    logger.info("Scraping LinkedIn profile: %s", username)
+    headers = {'csrf-token': csrf,
+               'Accept': 'application/vnd.linkedin.normalized+json+2.1',
+               'x-li-lang': 'en_US', 'x-restli-protocol-version': '2.0.0'}
     try:
-        resp = client.get(url, headers=headers)
-    except httpx.RequestError as e:
-        logger.error(f"Request error for {username}: {e}")
+        resp = client.get(PROFILE_API, params={'q': 'memberIdentity', 'memberIdentity': username},
+                          headers=headers)
+    except httpx.RequestError as exc:
+        logger.error("Request error for %s: %s", username, exc)
         return None
 
-    if resp.status_code == 403:
-        logger.error(f"Profile {username} is restricted or not accessible")
-        return None
     if resp.status_code == 401:
-        _session_cache.update({'client': None, 'csrf': None})
+        _session.clear()
         logger.error("LinkedIn cookie expired. Re-export your li_at cookie.")
         return None
+    if resp.status_code == 403:
+        logger.error("Profile %s is restricted or not accessible", username)
+        return None
     if resp.status_code != 200:
-        logger.error(f"HTTP {resp.status_code} for {username}")
+        logger.error("HTTP %s for %s", resp.status_code, username)
         return None
-
     try:
-        data = resp.json()
-    except json.JSONDecodeError:
-        logger.error(f"Invalid response for {username}")
+        included = resp.json().get('included', [])
+    except ValueError:
+        logger.error("Invalid response for %s", username)
         return None
 
-    profile_data = None
-    for item in data.get('included', []):
-        if 'firstName' in item and 'lastName' in item:
-            profile_data = item
-            break
-
-    if not profile_data:
-        logger.error(f"No profile data found for {username}")
+    person = next((i for i in included if 'firstName' in i and 'lastName' in i), None)
+    if not person:
+        logger.error("No profile data found for %s", username)
         return None
 
-    summary = profile_data.get('summary', '')
-    if not summary:
-        multi = profile_data.get('multiLocaleSummary', {})
-        summary = multi.get('en_US', '') if isinstance(multi, dict) else ''
-
-    websites = []
-    for w in profile_data.get('websites') or []:
-        if isinstance(w, dict) and w.get('url'):
-            websites.append(w['url'])
-
-    profile = {
+    handle = person.get('publicIdentifier', username)
+    bio = _summary(person)
+    sites = [w['url'] for w in person.get('websites') or [] if isinstance(w, dict) and w.get('url')]
+    lead = {
         'platform': 'linkedin',
-        'username': profile_data.get('publicIdentifier', username),
-        'full_name': f"{profile_data.get('firstName', '')} {profile_data.get('lastName', '')}".strip(),
-        'headline': profile_data.get('headline', ''),
-        'bio': summary,
-        'profile_url': f"https://www.linkedin.com/in/{profile_data.get('publicIdentifier', username)}/",
-        'is_verified': profile_data.get('showVerificationBadge', False),
-        'is_premium': profile_data.get('premium', False),
-        'is_influencer': profile_data.get('influencer', False),
-        'website': websites[0] if websites else '',
-        'email': extract_email(summary),
+        'username': handle,
+        'full_name': f"{person.get('firstName', '')} {person.get('lastName', '')}".strip(),
+        'headline': person.get('headline', ''),
+        'bio': bio,
+        'profile_url': f'https://www.linkedin.com/in/{handle}/',
+        'is_verified': person.get('showVerificationBadge', False),
+        'is_premium': person.get('premium', False),
+        'is_influencer': person.get('influencer', False),
+        'website': sites[0] if sites else '',
+        'email': extract_email(bio),
     }
-
-    logger.info(f"Scraped {username}: {profile['full_name']} | {profile['headline'][:50]}")
-
-    return profile
+    logger.info("Scraped %s: %s | %s", username, lead['full_name'], lead['headline'][:50])
+    return lead
