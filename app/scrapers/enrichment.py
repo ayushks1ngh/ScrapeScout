@@ -1,26 +1,30 @@
-import re
-import dns.resolver
-import smtplib
-import socket
+"""Lead enrichment: find a verified email and phone for a scraped profile.
+
+Order of evidence: bio text, the lead's own website, a company domain inferred from the
+headline, the naming convention on that domain, links in the bio and (optionally) Hunter.io.
+Every candidate is scored, SMTP-checked, and the best one wins.
+"""
+
 import logging
 import threading
-from typing import Optional, Dict, List, Tuple
-from urllib.parse import urlparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from typing import Dict, List, Optional, Tuple
 
 import httpx
-from app.scrapers.fetch import fetch
-from app.scrapers.ai import ai_enabled, ai_enrich_website
 
-from app.scrapers.stealth import random_user_agent, random_delay
+from app.scrapers import contacts, emailguess
+from app.scrapers.ai import ai_enabled, ai_enrich_website
+from app.scrapers.fetch import fetch
+from app.scrapers.stealth import random_delay
 
 logger = logging.getLogger(__name__)
 
-EMAIL_RE = r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b'
-EMAIL_BLACKLIST = ['example.com', 'test.com', 'email.com', 'youremail.com',
-                   'sentry.io', 'wixpress.com', 'googleapis.com', 'w3.org',
-                   'schema.org', 'gravatar.com', 'wordpress.com']
-FILE_EXT_BLACKLIST = ['.png', '.jpg', '.gif', '.css', '.js', '.svg', '.webp', '.ico']
+# Sites that only ever hold the platform's own contact details.
+UNHELPFUL_SITES = ('youtube.com', 'youtu.be', 'instagram.com', 'tiktok.com', 'twitter.com', 'x.com',
+                   'facebook.com', 'linktr.ee', 'stan.store', 'beacons.ai', 'bit.ly', 'spotify.com')
+SITE_PAGES = ('', '/contact', '/contact-us', '/about', '/about-us')
+BIO_KEYWORDS = ('coach', 'consultant', 'ceo', 'founder', 'entrepreneur', 'agency', 'business',
+                'owner', 'director', 'manager')
 
 
 class LeadEnricher:
@@ -30,528 +34,170 @@ class LeadEnricher:
         self._domain_pattern_cache: Dict[str, Optional[str]] = {}
         self._cache_lock = threading.Lock()
 
+    # ---- main entry points -------------------------------------------------
+
     def enrich_lead(self, lead_data: Dict) -> Dict:
-        enriched = lead_data.copy()
-        email_candidates = []
-
-        bio_contacts = self._extract_from_text(lead_data.get('bio', ''))
-        if bio_contacts['email']:
-            email_candidates.append((bio_contacts['email'], 'bio'))
-        if bio_contacts['phone']:
-            enriched['phone'] = bio_contacts['phone']
-
+        lead = lead_data.copy()
+        name = lead_data.get('full_name')
         website = lead_data.get('website', '')
-        site_emails = []
+        candidates: List[Tuple[str, str]] = []  # (email, source)
 
-        useless_domains = ['youtube.com', 'youtu.be', 'instagram.com', 'tiktok.com',
-                           'twitter.com', 'x.com', 'facebook.com', 'linktr.ee',
-                           'stan.store', 'beacons.ai', 'bit.ly', 'spotify.com']
-        website_is_useful = website and not any(d in website.lower() for d in useless_domains)
+        def absorb(info: Dict, source: str) -> None:
+            if info.get('email'):
+                candidates.append((info['email'], source))
+            if info.get('phone') and not lead.get('phone'):
+                lead['phone'] = info['phone']
 
-        if website_is_useful:
-            site_info = self._deep_scrape_website(website)
-            site_emails = site_info.get('all_emails', [])
+        bio = lead_data.get('bio', '')
+        found = self._extract_from_text(bio)
+        if found['email']:
+            candidates.append((found['email'], 'bio'))
+        if found['phone']:
+            lead['phone'] = found['phone']
 
-            if site_info['email']:
-                email_candidates.append((site_info['email'], 'website'))
-            if site_info['phone'] and not enriched.get('phone'):
-                enriched['phone'] = site_info['phone']
+        site_emails: List[str] = []
+        site_ok = bool(website) and not any(d in website.lower() for d in UNHELPFUL_SITES)
+        if site_ok:
+            info = self._deep_scrape_website(website)
+            site_emails = info.get('all_emails', [])
+            absorb(info, 'website')
 
         company_domain = None
-        if not website_is_useful or not site_emails:
+        if not site_ok or not site_emails:
             company_domain = self._find_company_domain(lead_data)
             if company_domain:
-                enriched['company_domain'] = company_domain
-                if not website_is_useful:
-                    site_info = self._deep_scrape_website('https://' + company_domain)
-                    site_emails = site_info.get('all_emails', [])
-                    if site_info['email']:
-                        email_candidates.append((site_info['email'], 'website'))
-                    if site_info['phone'] and not enriched.get('phone'):
-                        enriched['phone'] = site_info['phone']
+                lead['company_domain'] = company_domain
+                if not site_ok:
+                    info = self._deep_scrape_website('https://' + company_domain)
+                    site_emails = info.get('all_emails', [])
+                    absorb(info, 'website')
 
-        work_domain = company_domain or (self._extract_domain(website) if website_is_useful else None)
+        work_domain = company_domain or (self._extract_domain(website) if site_ok else None)
+        work_site = 'https://' + work_domain if work_domain else None
 
-        if lead_data.get('full_name') and work_domain:
-            pattern_email = self._predict_email_from_pattern(
-                lead_data['full_name'], 'https://' + work_domain, site_emails
-            )
-            if pattern_email:
-                email_candidates.append((pattern_email, 'pattern'))
+        if name and work_site:
+            predicted = self._predict_email_from_pattern(name, work_site, site_emails)
+            if predicted:
+                candidates.append((predicted, 'pattern'))
+            if not candidates:
+                for guess in self._generate_email_candidates(name, work_site)[:5]:
+                    check = self._verify_email_smtp(guess)
+                    if check['exists'] and not check['accept_all']:
+                        candidates.append((guess, 'smtp_guess'))
+                        break
 
-        if not email_candidates and lead_data.get('full_name') and work_domain:
-            candidates = self._generate_email_candidates(lead_data['full_name'], 'https://' + work_domain)
-            for c in candidates[:5]:
-                smtp = self._verify_email_smtp(c)
-                if smtp['exists'] and not smtp['accept_all']:
-                    email_candidates.append((c, 'smtp_guess'))
-                    break
+        if self.hunter_api_key and name and website:
+            hunted = self._find_with_hunter(name, website)
+            if hunted:
+                candidates.append((hunted, 'hunter.io'))
 
-        if self.hunter_api_key and lead_data.get('full_name') and website:
-            hunter_email = self._find_with_hunter(
-                lead_data.get('full_name'), website
-            )
-            if hunter_email:
-                email_candidates.append((hunter_email, 'hunter.io'))
+        for link in self._extract_bio_links(bio)[:3]:
+            absorb(self._scrape_link_page(link), 'bio_link')
 
-        bio_links = self._extract_bio_links(lead_data.get('bio', ''))
-        if bio_links:
-            for link in bio_links[:3]:
-                link_info = self._scrape_link_page(link)
-                if link_info['email']:
-                    email_candidates.append((link_info['email'], 'bio_link'))
-                if link_info['phone'] and not enriched.get('phone'):
-                    enriched['phone'] = link_info['phone']
+        best = self._best_candidate(candidates, len(site_emails))
+        if best:
+            lead.update(email=best['email'], email_score=best['score'],
+                        email_source=best['source'], email_verified=best['verified'])
+        elif name and work_site:
+            lead['possible_emails'] = self._generate_email_candidates(name, work_site)
 
-        if email_candidates:
-            seen = set()
-            unique = []
-            for email, source in email_candidates:
-                if email.lower() not in seen:
-                    seen.add(email.lower())
-                    unique.append((email, source))
+        lead['lead_score'] = self._calculate_lead_score(lead)
+        return lead
 
-            best = None
-            best_score = -1
+    def enrich_bulk(self, leads: List[Dict], max_workers: int = 3) -> List[Dict]:
+        results = []
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            futures = {pool.submit(self.enrich_lead, lead): lead for lead in leads}
+            for fut in as_completed(futures):
+                try:
+                    results.append(fut.result())
+                except Exception as exc:
+                    logger.error("Enrichment error: %s", exc)
+                    results.append(futures[fut])
+        return results
 
-            for email, source in unique:
-                scored = self._score_and_verify_email(
-                    email, source,
-                    pattern_match=(source == 'pattern'),
-                    site_emails_count=len(site_emails)
-                )
-                if scored['score'] > best_score:
-                    best_score = scored['score']
-                    best = scored
+    # ---- steps -------------------------------------------------------------
 
-            if best:
-                enriched['email'] = best['email']
-                enriched['email_score'] = best['score']
-                enriched['email_source'] = best['source']
-                enriched['email_verified'] = best['verified']
-
-        if not enriched.get('email') and lead_data.get('full_name') and work_domain:
-            enriched['possible_emails'] = self._generate_email_candidates(
-                lead_data['full_name'], 'https://' + work_domain
-            )
-
-        enriched['lead_score'] = self._calculate_lead_score(enriched)
-        return enriched
-
-    def _extract_from_text(self, text: str) -> Dict[str, Optional[str]]:
-        result = {'email': None, 'phone': None}
-        if not text:
-            return result
-
-        emails = re.findall(EMAIL_RE, text)
-        valid = [e for e in emails if self._is_valid_email(e)]
-        if valid:
-            result['email'] = valid[0]
-
-        phone = self._extract_phone_from_text(text)
-        if phone:
-            result['phone'] = phone
-
-        return result
-
-    def _is_valid_email(self, email: str) -> bool:
-        lower = email.lower()
-        if any(b in lower for b in EMAIL_BLACKLIST):
-            return False
-        if any(lower.endswith(ext) for ext in FILE_EXT_BLACKLIST):
-            return False
-        return True
-
-    def _extract_phone_from_text(self, text: str) -> Optional[str]:
-        tel_links = re.findall(r'href=["\']tel:([+\d\s\-().]+)', text)
-        for tel in tel_links:
-            clean = re.sub(r'[^\d+]', '', tel)
-            if 10 <= len(clean) <= 15:
-                return tel.strip()
-
-        wa_links = re.findall(r'(?:wa\.me/|api\.whatsapp\.com/send\?phone=)(\d+)', text)
-        for num in wa_links:
-            if 10 <= len(num) <= 15:
-                return '+' + num
-
-        visible = re.sub(r'<script[^>]*>.*?</script>', '', text, flags=re.DOTALL)
-        visible = re.sub(r'<style[^>]*>.*?</style>', '', visible, flags=re.DOTALL)
-        visible = re.sub(r'<[^>]+>', ' ', visible)
-        visible = re.sub(r'\s+', ' ', visible)
-
-        phone_patterns = [
-            r'\+1[-.\s]?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}',
-            r'\+?\d{1,3}[-.\s]\(?\d{3}\)[-.\s]?\d{3}[-.\s]?\d{4}',
-            r'\(\d{3}\)[-.\s]?\d{3}[-.\s]?\d{4}',
-        ]
-
-        for pattern in phone_patterns:
-            phones = re.findall(pattern, visible)
-            for phone in phones:
-                clean = re.sub(r'[^\d+]', '', phone)
-                if 10 <= len(clean) <= 15:
-                    return phone.strip()
-
-        return None
+    def _best_candidate(self, candidates: List[Tuple[str, str]], site_email_count: int) -> Optional[Dict]:
+        seen, best = set(), None
+        for email, source in candidates:
+            if email.lower() in seen:
+                continue
+            seen.add(email.lower())
+            scored = emailguess.score_email(email, source, site_email_count)
+            if best is None or scored['score'] > best['score']:
+                best = scored
+        return best
 
     def _fetch_page(self, url: str) -> Optional[str]:
         try:
             res = fetch(url, timeout=15)
             if res and res.ok:
                 return res.text
-        except Exception as e:
-            logger.debug(f"Error fetching {url}: {e}")
+        except Exception as exc:
+            logger.debug("Error fetching %s: %s", url, exc)
         return None
 
     def _deep_scrape_website(self, website: str) -> Dict:
-        result = {'email': None, 'phone': None, 'all_emails': []}
-
+        """Visit the home, contact and about pages, stopping once an email and phone are in hand."""
         if not website.startswith('http'):
             website = 'https://' + website
+        base = website.rstrip('/')
+        out: Dict = {'email': None, 'phone': None, 'all_emails': []}
+        everything: List[str] = []
 
-        pages_to_check = [
-            website,
-            website.rstrip('/') + '/contact',
-            website.rstrip('/') + '/contact-us',
-            website.rstrip('/') + '/about',
-            website.rstrip('/') + '/about-us',
-        ]
-
-        all_emails = []
-
-        for url in pages_to_check:
-            html = self._fetch_page(url)
+        for suffix in SITE_PAGES:
+            html = self._fetch_page(base + suffix if suffix else website)
             if not html:
                 continue
-
-            emails = re.findall(EMAIL_RE, html)
-            valid = [e for e in emails if self._is_valid_email(e)]
-            all_emails.extend(valid)
-
-            if not result['email'] and valid:
-                result['email'] = valid[0]
-
-            if not result['phone']:
-                phone = self._extract_phone_from_text(html)
-                if phone:
-                    result['phone'] = phone
-
-            if result['email'] and result['phone']:
+            emails = contacts.find_emails(html)
+            everything.extend(emails)
+            out['email'] = out['email'] or (emails[0] if emails else None)
+            out['phone'] = out['phone'] or contacts.find_phone(html)
+            if out['email'] and out['phone']:
                 break
-
             random_delay(0.3, 0.8)
 
-        # Regex found nothing: let the LLM read the site (only if OPENSCRAPPER_LLM is set)
-        if not result['email'] and ai_enabled():
+        if not out['email'] and ai_enabled():  # last resort: let the LLM read the site
             ai = ai_enrich_website(website)
             if ai.get('email') and self._is_valid_email(ai['email']):
-                result['email'] = ai['email']
-                all_emails.append(ai['email'])
-            if not result['phone'] and ai.get('phone'):
-                result['phone'] = ai['phone']
+                out['email'] = ai['email']
+                everything.append(ai['email'])
+            out['phone'] = out['phone'] or ai.get('phone')
 
-        result['all_emails'] = list(set(all_emails))
-        return result
-
-    def _predict_email_from_pattern(self, full_name: str, website: str,
-                                     site_emails: List[str]) -> Optional[str]:
-        domain = self._extract_domain(website)
-        if not domain:
-            return None
-
-        parts = full_name.lower().strip().split()
-        if len(parts) < 2:
-            return None
-
-        first, last = parts[0], parts[-1]
-
-        domain_emails = [e for e in site_emails if e.lower().endswith('@' + domain)]
-        if not domain_emails:
-            return None
-
-        sample = domain_emails[0].lower()
-        local = sample.split('@')[0]
-
-        pattern = self._detect_pattern(local)
-        if not pattern:
-            return None
-
-        predicted = self._apply_pattern(pattern, first, last, domain)
-        if predicted and predicted.lower() not in [e.lower() for e in domain_emails]:
-            return predicted
-
-        return predicted
-
-    def _detect_pattern(self, local_part: str) -> Optional[str]:
-        if '.' in local_part:
-            parts = local_part.split('.')
-            if len(parts) == 2:
-                if len(parts[0]) == 1:
-                    return 'f.last'
-                return 'first.last'
-        if re.match(r'^[a-z][a-z]+$', local_part):
-            return 'first'
-        if re.match(r'^[a-z]\.[a-z]+$', local_part):
-            return 'f.last'
-        return None
-
-    def _apply_pattern(self, pattern: str, first: str, last: str, domain: str) -> Optional[str]:
-        templates = {
-            'first.last': f'{first}.{last}@{domain}',
-            'first': f'{first}@{domain}',
-            'f.last': f'{first[0]}.{last}@{domain}',
-            'flast': f'{first[0]}{last}@{domain}',
-            'firstlast': f'{first}{last}@{domain}',
-        }
-        return templates.get(pattern)
-
-    def _verify_email_smtp(self, email: str) -> Dict:
-        parts = email.split('@')
-        if len(parts) != 2 or not parts[1]:
-            return {'exists': False, 'accept_all': False, 'score': 0}
-        domain = parts[1]
-        result = {'exists': False, 'accept_all': False, 'score': 0}
-
-        try:
-            mx_records = dns.resolver.resolve(domain, 'MX')
-            mx_host = str(sorted(mx_records, key=lambda x: x.preference)[0].exchange).rstrip('.')
-        except Exception:
-            return result
-
-        result['score'] += 10
-
-        try:
-            with smtplib.SMTP(timeout=10) as smtp:
-                smtp.connect(mx_host, 25)
-                smtp.helo('openscrapper-verify.local')
-                smtp.mail('verify@openscrapper-verify.local')
-                code, msg = smtp.rcpt(email)
-
-                if code == 250:
-                    result['exists'] = True
-                    result['score'] += 80
-
-                fake = f'zzznonexistent999@{domain}'
-                code2, _ = smtp.rcpt(fake)
-                if code2 == 250:
-                    result['accept_all'] = True
-                    result['score'] = max(result['score'] - 40, 30)
-
-        except (smtplib.SMTPServerDisconnected, smtplib.SMTPConnectError,
-                socket.timeout, ConnectionRefusedError, OSError) as e:
-            logger.debug(f"SMTP verify failed for {email}: {e}")
-            result['score'] += 20
-
-        return result
-
-    def _score_and_verify_email(self, email: str, source: str,
-                                 pattern_match: bool = False,
-                                 site_emails_count: int = 0) -> Dict:
-        score = 0
-
-        if source == 'bio':
-            score += 90
-        elif source == 'website':
-            score += 70
-        elif source == 'contact_page':
-            score += 60
-        elif source == 'hunter.io':
-            score += 80
-        elif source == 'smtp_guess':
-            score += 70
-        elif source == 'bio_link':
-            score += 65
-        elif source == 'pattern':
-            score += 40
-            if site_emails_count >= 3:
-                score += 15
-            elif site_emails_count >= 1:
-                score += 10
-
-        smtp_result = self._verify_email_smtp(email)
-        if smtp_result['exists']:
-            score += 10
-        if smtp_result['accept_all']:
-            score -= 20
-
-        return {
-            'email': email,
-            'score': min(score, 100),
-            'source': source,
-            'verified': smtp_result['exists'],
-            'accept_all': smtp_result['accept_all'],
-        }
-
-    def _extract_domain(self, website: str) -> Optional[str]:
-        try:
-            if not website.startswith('http'):
-                website = 'https://' + website
-            domain = urlparse(website).netloc or website
-            return domain.replace('www.', '')
-        except Exception:
-            return None
-
-    def _find_company_domain(self, lead_data: Dict) -> Optional[str]:
-        company = lead_data.get('company', '')
-        headline = lead_data.get('headline', '')
-        bio = lead_data.get('bio', '')
-
-        company_names = []
-
-        if company:
-            company_names.append(company)
-
-        if headline:
-            for marker in [' at ', ' @ ', ' - ']:
-                if marker in headline:
-                    parts = headline.split(marker)
-                    if len(parts) >= 2:
-                        company_names.append(parts[-1].strip().rstrip('.'))
-
-            patterns = [
-                r'(?:CEO|CTO|COO|CFO|Founder|Owner|Director|President|Partner)\s+(?:of|at|@|-)\s+(.+?)(?:\s*[|,.]|$)',
-                r'(?:at|@)\s+(.+?)(?:\s*[|,.]|$)',
-            ]
-            for p in patterns:
-                m = re.search(p, headline, re.IGNORECASE)
-                if m:
-                    company_names.append(m.group(1).strip())
-
-        seen = set()
-        unique_companies = []
-        for name in company_names:
-            clean = re.sub(r'[^\w\s]', '', name).strip()
-            if clean and clean.lower() not in seen and len(clean) > 2:
-                seen.add(clean.lower())
-                unique_companies.append(clean)
-
-        for name in unique_companies[:3]:
-            domain = self._guess_domain(name)
-            if domain:
-                return domain
-
-        return None
-
-    def _guess_domain(self, company_name: str) -> Optional[str]:
-        clean = company_name.lower().strip()
-        clean = re.sub(r'\s+(inc|llc|ltd|co|corp|group|holdings)\.?$', '', clean, flags=re.IGNORECASE)
-        slug = re.sub(r'[^a-z0-9]', '', clean)
-
-        guesses = [
-            f'{slug}.com',
-            f'{slug}.io',
-            f'{slug}.co',
-        ]
-
-        if ' ' in clean:
-            parts = clean.split()
-            if len(parts) == 2:
-                guesses.append(f'{parts[0]}{parts[1]}.com')
-
-        for domain in guesses:
-            try:
-                dns.resolver.resolve(domain, 'MX')
-                return domain
-            except Exception:
-                continue
-
-        return None
-
-    def _generate_email_candidates(self, full_name: str, website: str) -> List[str]:
-        domain = self._extract_domain(website)
-        if not domain:
-            return []
-
-        parts = full_name.lower().strip().split()
-        if len(parts) < 2:
-            return []
-
-        first, last = parts[0], parts[-1]
-        return [
-            f'{first}.{last}@{domain}',
-            f'{first}@{domain}',
-            f'{first}{last}@{domain}',
-            f'{first[0]}{last}@{domain}',
-            f'{first[0]}.{last}@{domain}',
-            f'contact@{domain}',
-            f'info@{domain}',
-        ]
-
-    def _extract_bio_links(self, bio: str) -> List[str]:
-        if not bio:
-            return []
-
-        url_pattern = r'https?://[^\s<>"{}|\\^`\[\]]+|(?:linktr\.ee|stan\.store|beacons\.ai)/[^\s<>"{}|\\^`\[\]]+'
-        links = re.findall(url_pattern, bio)
-
-        cleaned = []
-        for link in links:
-            if not link.startswith('http'):
-                link = 'https://' + link
-            link = link.rstrip('.,;:!?)')
-            cleaned.append(link)
-
-        return cleaned
+        out['all_emails'] = list(set(everything))
+        return out
 
     def _scrape_link_page(self, url: str) -> Dict[str, Optional[str]]:
-        result = {'email': None, 'phone': None}
-
         html = self._fetch_page(url)
-        if not html:
-            return result
-
-        emails = re.findall(EMAIL_RE, html)
-        valid = [e for e in emails if self._is_valid_email(e)]
-        if valid:
-            result['email'] = valid[0]
-
-        phone = self._extract_phone_from_text(html)
-        if phone:
-            result['phone'] = phone
-
-        return result
+        return self._extract_from_text(html) if html else {'email': None, 'phone': None}
 
     def _find_with_hunter(self, full_name: Optional[str], website: Optional[str]) -> Optional[str]:
-        if not self.hunter_api_key or not full_name or not website:
+        names = emailguess.split_name(full_name or '')
+        domain = self._extract_domain(website) if website else None
+        if not (self.hunter_api_key and names and domain):
+            return None
+        try:
+            resp = httpx.get('https://api.hunter.io/v2/email-finder', timeout=10, params={
+                'domain': domain, 'first_name': names[0], 'last_name': names[1],
+                'api_key': self.hunter_api_key})
+            return (resp.json().get('data') or {}).get('email')
+        except Exception as exc:
+            logger.debug("Hunter.io error: %s", exc)
             return None
 
-        try:
-            domain = self._extract_domain(website)
-            if not domain:
-                return None
-
-            parts = full_name.split()
-            if len(parts) < 2:
-                return None
-
-            resp = httpx.get('https://api.hunter.io/v2/email-finder', params={
-                'domain': domain,
-                'first_name': parts[0],
-                'last_name': parts[-1],
-                'api_key': self.hunter_api_key,
-            }, timeout=10)
-
-            data = resp.json()
-            if data.get('data', {}).get('email'):
-                return data['data']['email']
-        except Exception as e:
-            logger.debug(f"Hunter.io error: {e}")
-
-        return None
-
-    def _calculate_lead_score(self, lead_data: Dict) -> int:
+    def _calculate_lead_score(self, lead: Dict) -> int:
         score = 0
-
-        if lead_data.get('email'):
+        if lead.get('email'):
+            score += 30 + (5 if lead.get('email_source') == 'hunter.io' else 0)
+        if lead.get('phone'):
             score += 30
-            if lead_data.get('email_source') == 'hunter.io':
-                score += 5
-        if lead_data.get('phone'):
-            score += 30
-        if lead_data.get('is_verified'):
+        if lead.get('is_verified'):
+            score += 10
+        if lead.get('website'):
             score += 10
 
-        followers = lead_data.get('follower_count', 0)
+        followers = lead.get('follower_count', 0)
         if 5000 <= followers <= 50000:
             score += 15
         elif 1000 <= followers <= 100000:
@@ -559,33 +205,47 @@ class LeadEnricher:
         elif followers > 0:
             score += 5
 
-        if lead_data.get('website'):
-            score += 10
-
-        bio = (lead_data.get('bio') or '').lower()
-        keywords = ['coach', 'consultant', 'ceo', 'founder', 'entrepreneur',
-                     'agency', 'business', 'owner', 'director', 'manager']
-        if any(k in bio for k in keywords):
+        if any(k in (lead.get('bio') or '').lower() for k in BIO_KEYWORDS):
             score += 5
-
         return min(score, 100)
 
-    def enrich_bulk(self, leads: List[Dict], max_workers: int = 3) -> List[Dict]:
-        enriched = []
+    # ---- thin wrappers over the helper modules (kept for existing callers) --
 
-        with ThreadPoolExecutor(max_workers=max_workers) as executor:
-            futures = {executor.submit(self.enrich_lead, lead): lead for lead in leads}
+    def _extract_from_text(self, text: str) -> Dict[str, Optional[str]]:
+        return contacts.extract_contacts(text)
 
-            for future in as_completed(futures):
-                try:
-                    enriched.append(future.result())
-                except Exception as e:
-                    logger.error(f"Enrichment error: {e}")
-                    enriched.append(futures[future])
+    def _is_valid_email(self, email: str) -> bool:
+        return contacts.is_valid_email(email)
 
-        return enriched
+    def _extract_phone_from_text(self, text: str) -> Optional[str]:
+        return contacts.find_phone(text)
+
+    def _extract_domain(self, website: str) -> Optional[str]:
+        return contacts.domain_of(website)
+
+    def _extract_bio_links(self, bio: str) -> List[str]:
+        return contacts.find_links(bio)
+
+    def _detect_pattern(self, local_part: str) -> Optional[str]:
+        return emailguess.detect_pattern(local_part)
+
+    def _apply_pattern(self, pattern: str, first: str, last: str, domain: str) -> Optional[str]:
+        return emailguess.apply_pattern(pattern, first, last, domain)
+
+    def _predict_email_from_pattern(self, full_name: str, website: str,
+                                    site_emails: List[str]) -> Optional[str]:
+        domain = self._extract_domain(website)
+        return emailguess.predict_from_site(full_name, domain, site_emails) if domain else None
+
+    def _generate_email_candidates(self, full_name: str, website: str) -> List[str]:
+        return emailguess.candidate_addresses(full_name, self._extract_domain(website) or '')
+
+    def _verify_email_smtp(self, email: str) -> Dict:
+        return emailguess.verify_smtp(email)
+
+    def _find_company_domain(self, lead: Dict) -> Optional[str]:
+        return emailguess.find_company_domain(lead)
 
 
 def enrich_lead(lead_data: Dict, hunter_api_key: Optional[str] = None) -> Dict:
-    enricher = LeadEnricher(hunter_api_key=hunter_api_key)
-    return enricher.enrich_lead(lead_data)
+    return LeadEnricher(hunter_api_key=hunter_api_key).enrich_lead(lead_data)

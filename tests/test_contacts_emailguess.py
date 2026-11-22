@@ -1,0 +1,37 @@
+from app.scrapers import contacts, emailguess
+
+
+def test_find_links_adds_scheme_and_trims():
+    assert contacts.find_links('see linktr.ee/jo, and https://a.io/x).') == \
+        ['https://linktr.ee/jo', 'https://a.io/x']
+
+
+def test_find_emails_filters_junk():
+    assert contacts.find_emails('a@example.com real@acme.io pic@2x.png') == ['real@acme.io']
+
+
+def test_predict_from_site_uses_domain_convention():
+    assert emailguess.predict_from_site('Jane Doe', 'acme.io', ['bob.ray@acme.io']) == 'jane.doe@acme.io'
+    assert emailguess.predict_from_site('Jane Doe', 'acme.io', ['x@other.io']) is None
+    assert emailguess.predict_from_site('Jane', 'acme.io', ['bob.ray@acme.io']) is None
+
+
+def test_candidates_order():
+    c = emailguess.candidate_addresses('Jane Doe', 'acme.io')
+    assert c[0] == 'jane.doe@acme.io' and c[-1] == 'info@acme.io' and len(c) == 7
+    assert emailguess.candidate_addresses('Jane', 'acme.io') == []
+
+
+def test_company_names_from_headline():
+    names = emailguess.company_names({'headline': 'Founder at Acme Labs.', 'company': ''})
+    assert 'Acme Labs' in names
+
+
+def test_score_email_pattern_bonus_and_cap(monkeypatch):
+    monkeypatch.setattr(emailguess, 'verify_smtp',
+                        lambda e: {'exists': True, 'accept_all': False, 'score': 90})
+    assert emailguess.score_email('a@b.io', 'pattern', 3)['score'] == 65
+    assert emailguess.score_email('a@b.io', 'bio')['score'] == 100
+    monkeypatch.setattr(emailguess, 'verify_smtp',
+                        lambda e: {'exists': False, 'accept_all': True, 'score': 30})
+    assert emailguess.score_email('a@b.io', 'website')['score'] == 50
