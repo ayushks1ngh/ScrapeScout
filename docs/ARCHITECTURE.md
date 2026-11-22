@@ -1,15 +1,23 @@
 # Architecture
 
-## Current state (as of Phase 0)
+## Current state
 ```
-openscrapper.py                CLI (rich UI, menu, orchestration; ~1170 lines, monolithic)
+openscrapper.py           entry point: argv handling, main loop, `lead` / `find` subcommands
+app/cli/
+  ui.py                   console, theme, banner, menu, shared display helpers
+  flows.py                per-platform interactive flows, scrape -> enrich -> export loop
+  settings.py             settings screen, export browser
+  smart.py                smart scrape, find, any-URL lead, health report
+  updates.py              background release check
 app/scrapers/
   fetch.py                tiered fetch: http -> stealth -> browser (Scrapling), legacy httpx
   ai.py                   optional LLM extraction (ScrapeGraphAI), uses fetch() for pages
-  stealth.py, utils.py    proxy / UA helpers
-  instagram|tiktok|pinterest|youtube|linktree   platform scrapers (partly on fetch())
-  github|linkedin|twitch  platform scrapers (still direct httpx)
-  enrichment.py           email discovery, SMTP verification, confidence scoring
+  stealth.py, utils.py    proxy / UA / text helpers
+  instagram|tiktok|pinterest|youtube|linktree   platform scrapers (on fetch() + healing)
+  github|linkedin|twitch  platform scrapers (direct API clients)
+  contacts.py             emails, phones, links out of text/HTML
+  emailguess.py           naming patterns, SMTP verification, source scoring, company domains
+  enrichment.py           LeadEnricher: orchestrates the evidence into one scored lead
 ```
 
 ## Target design
