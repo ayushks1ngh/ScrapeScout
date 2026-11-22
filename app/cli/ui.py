@@ -23,13 +23,24 @@ ACCENT_MUTED = "#4a0727"
 _GRAD_START = (255, 107, 157)
 _GRAD_END = (167, 9, 71)
 
-_LOGO_LINES = [
-    "███████  ██████  ██████  ██  ██ ████████",
-    "██      ██      ██    ██ ██  ██    ██   ",
-    "███████ ██      ██    ██ ██  ██    ██   ",
-    "     ██ ██      ██    ██ ██  ██    ██   ",
-    "███████  ██████  ██████   ████     ██   ",
-]
+_GLYPHS = {
+    'O': ("█████", "█   █", "█   █", "█   █", "█████"),
+    'P': ("█████", "█   █", "█████", "█    ", "█    "),
+    'E': ("█████", "█    ", "████ ", "█    ", "█████"),
+    'N': ("█   █", "██  █", "█ █ █", "█  ██", "█   █"),
+    'S': ("█████", "█    ", "█████", "    █", "█████"),
+    'C': ("█████", "█    ", "█    ", "█    ", "█████"),
+    'R': ("█████", "█   █", "█████", "█  █ ", "█   █"),
+    'A': ("█████", "█   █", "█████", "█   █", "█   █"),
+}
+
+
+def _render_logo(word: str):
+    """Block-letter banner lines for word, one string per row."""
+    return [" ".join(_GLYPHS[ch][row] for ch in word) for row in range(5)]
+
+
+_LOGO_LINES = _render_logo("OPENSCRAPPER")
 
 _session_stats = {"scraped": 0}
 
@@ -181,7 +192,7 @@ def show_header():
         console.print(t, justify="center")
 
     console.print()
-    console.print(f"[dim]v{__version__}[/dim]  [white]Lead Generation Tool[/white]", justify="center")
+    console.print(f"[dim]v{__version__}[/dim]  [white]Lead Generation Tool[/white]", justify="center", highlight=False)
 
     console.print()
     console.print(_gradient_bar(), justify="center")
@@ -203,74 +214,44 @@ def show_header():
     console.print()
 
 
+_PLATFORM_ITEMS = [
+    ("1", "Instagram", "profiles"), ("2", "TikTok", "profiles"), ("3", "LinkedIn", "cookie"),
+    ("4", "GitHub", "profiles"), ("5", "YouTube", "channels"), ("6", "Twitch", "streamers"),
+    ("7", "Linktree", "link-in-bio"), ("8", "Pinterest", "profiles"),
+]
+_TOOL_ITEMS = [
+    ("9", "Bulk Scrape", "from file"), ("10", "Exports", "view files"),
+    ("11", "Settings", "config"), ("12", "Smart Scrape", "any URL (AI)"),
+    ("13", "Scraper Health", "self-healing"), ("14", "Lead from URL", "any page"),
+    ("15", "Find Leads", "describe them"), ("0", "Exit", ""),
+]
+
+
+def _menu_cell(item) -> str:
+    n, name, desc = item
+    return f"  [{ACCENT}]{('[' + n + ']'):<4}[/{ACCENT}] [bold white]{name}[/bold white]  [dim]{desc}[/dim]"
+
+
+def _menu_grid(items) -> Table:
+    """Two columns, filled top to bottom, so numbers read down the left side first."""
+    half = (len(items) + 1) // 2
+    grid = Table(show_header=False, box=None, padding=(0, 0), pad_edge=False, expand=False)
+    grid.add_column("", width=42)
+    grid.add_column("", width=42)
+    for i in range(half):
+        right = items[half + i] if half + i < len(items) else None
+        grid.add_row(_menu_cell(items[i]), _menu_cell(right) if right else "")
+    return grid
+
+
 def show_menu():
     console.print(Rule("[bold white]Platforms[/bold white]", style=ACCENT_DIM, align="left"))
     console.print()
-
-    platforms_left = [
-        ("1", "Instagram", "profiles"),
-        ("2", "TikTok", "profiles"),
-        ("3", "LinkedIn", "cookie"),
-        ("4", "GitHub", "profiles"),
-        ("5", "YouTube", "channels"),
-    ]
-    platforms_right = [
-        ("6", "Twitch", "streamers"),
-        ("7", "Linktree", "link-in-bio"),
-        ("8", "Pinterest", "profiles"),
-    ]
-
-    table = Table(show_header=False, box=None, padding=(0, 0), pad_edge=False, expand=False)
-    table.add_column("", width=35)
-    table.add_column("", width=35)
-
-    max_rows = max(len(platforms_left), len(platforms_right))
-    for i in range(max_rows):
-        left = ""
-        right = ""
-        if i < len(platforms_left):
-            n, name, desc = platforms_left[i]
-            left = f"  [{ACCENT}][{n}][/{ACCENT}]  [bold white]{name}[/bold white]  [dim]{desc}[/dim]"
-        if i < len(platforms_right):
-            n, name, desc = platforms_right[i]
-            right = f"  [{ACCENT}][{n}][/{ACCENT}]  [bold white]{name}[/bold white]  [dim]{desc}[/dim]"
-        table.add_row(left, right)
-
-    console.print(table)
+    console.print(_menu_grid(_PLATFORM_ITEMS))
     console.print()
-
     console.print(Rule("[bold white]Tools[/bold white]", style=ACCENT_DIM, align="left"))
     console.print()
-
-    tools_left = [
-        ("9", "Bulk Scrape", "from file"),
-        ("10", "Exports", "view files"),
-        ("12", "Smart Scrape", "any URL (AI)"),
-        ("13", "Scraper Health", "self-healing"),
-        ("14", "Lead from URL", "any page"),
-        ("15", "Find Leads", "describe them"),
-    ]
-    tools_right = [
-        ("11", "Settings", "config"),
-        ("0", "Exit", ""),
-    ]
-
-    tools = Table(show_header=False, box=None, padding=(0, 0), pad_edge=False, expand=False)
-    tools.add_column("", width=35)
-    tools.add_column("", width=35)
-
-    for i in range(max(len(tools_left), len(tools_right))):
-        left = ""
-        right = ""
-        if i < len(tools_left):
-            n, name, desc = tools_left[i]
-            left = f"  [{ACCENT}][{n}][/{ACCENT}]  [bold white]{name}[/bold white]  [dim]{desc}[/dim]"
-        if i < len(tools_right):
-            n, name, desc = tools_right[i]
-            right = f"  [{ACCENT}][{n}][/{ACCENT}]  [bold white]{name}[/bold white]  [dim]{desc}[/dim]"
-        tools.add_row(left, right)
-
-    console.print(tools)
+    console.print(_menu_grid(_TOOL_ITEMS))
     console.print()
 
 
