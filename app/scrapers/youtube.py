@@ -1,161 +1,121 @@
-"""
-YouTube Channel Scraper
+"""YouTube channels, read from the ytInitialData JSON embedded in the page (no API key)."""
 
-Scrapes public YouTube channel pages by parsing HTML and embedded JSON.
-Extracts subscriber counts, video counts, channel description, and links.
-
-Features:
-- Parses ytInitialData JSON from page source
-- Handles both @handle and /channel/ URL formats
-- No API key required
-"""
-
-import requests
-from app.scrapers.fetch import get as fetch_get
-from app.healing.engine import heal
-from typing import Dict, Optional
 import logging
 import re
+from typing import Dict, Optional
+from urllib.parse import unquote
 
-from app.scrapers.stealth import random_user_agent, get_requests_proxies
+import requests
+
+from app.healing.engine import heal
+from app.scrapers.fetch import get as fetch_get
+from app.scrapers.stealth import random_user_agent
 from app.scrapers.utils import extract_email, parse_abbreviated_number
 
 logger = logging.getLogger(__name__)
 
+_NAME_RE = re.compile(r'"channelMetadataRenderer":\{"title":"([^"]+)"')
+_DESC_RE = re.compile(r'"description":"([^"]*)"')
+_SUBS_RES = [
+    re.compile(r'"subscriberCountText":\{"simpleText":"([\d.,]+[KMB]?) subscribers?"', re.I),
+    re.compile(r'"subscriberCountText":\{"accessibility":\{"accessibilityData":'
+               r'\{"label":"([\d.,]+[KMB]?) subscribers?"', re.I),
+]
+_HANDLE_RE = re.compile(r'"canonicalChannelUrl":"https://www\.youtube\.com/@([^"]+)"')
+_ID_RE = re.compile(r'"channelId":"(UC[a-zA-Z0-9_-]{22})"')
+_BIZ_MAIL_RE = re.compile(r'"businessEmailLabel":\{"content":"([^"]+)"')
+_LINK_RE = re.compile(r'"urlEndpoint":\{"url":"(https?://[^"]+)"')
+_INTERNAL_HOSTS = ('youtube.com', 'google.com')
+
+
+def _channel_url(ident: str) -> str:
+    if ident.startswith('@'):
+        return f'https://www.youtube.com/{ident}'
+    if ident.startswith('UC') and len(ident) == 24:
+        return f'https://www.youtube.com/channel/{ident}'
+    return f'https://www.youtube.com/@{ident}'
+
 
 def scrape_channel(channel_identifier: str) -> Optional[Dict]:
-    """
-    Fetch YouTube channel data.
-
-    Args:
-        channel_identifier: Can be @handle, channel ID, or custom URL name
-    """
-    if channel_identifier.startswith('@'):
-        url = f'https://www.youtube.com/{channel_identifier}'
-    elif channel_identifier.startswith('UC') and len(channel_identifier) == 24:
-        url = f'https://www.youtube.com/channel/{channel_identifier}'
-    else:
-        url = f'https://www.youtube.com/@{channel_identifier}'
-
-    headers = {
-        'User-Agent': random_user_agent(),
-        'Accept-Language': 'en-US,en;q=0.9',
-        'Accept': 'text/html,application/xhtml+xml',
-    }
-    cookies = {
-        'CONSENT': 'PENDING+999',
-    }
+    """Return a lead dict for a channel given a @handle, UC... id or bare name."""
+    url = _channel_url(channel_identifier)
+    headers = {'User-Agent': random_user_agent(), 'Accept-Language': 'en-US,en;q=0.9',
+               'Accept': 'text/html,application/xhtml+xml'}
+    cookies = {'CONSENT': 'PENDING+999'}  # skips the EU consent interstitial
 
     try:
-        r = fetch_get(url, headers=headers, cookies=cookies, timeout=20)
-
-        if r.status_code == 404:
-            logger.error(f"YouTube channel {channel_identifier} not found")
+        resp = fetch_get(url, headers=headers, cookies=cookies, timeout=20)
+        if resp.status_code != 200:
+            level = "not found" if resp.status_code == 404 else f"error {resp.status_code}"
+            logger.error("YouTube channel %s: %s", channel_identifier, level)
             return None
 
-        if r.status_code != 200:
-            logger.error(f"YouTube error {r.status_code} for {channel_identifier}")
-            return None
+        lead = heal('youtube', url, resp.text,
+                    primary=lambda html: _extract_channel_data(html, channel_identifier)).lead
+        if lead:
+            return lead
 
-        html = r.text
-        result = heal('youtube', url, html,
-                      primary=lambda h: _extract_channel_data(h, channel_identifier)).lead
-        if result:
-            return result
-
+        # One more try with a fresh user agent before giving up.
         headers['User-Agent'] = random_user_agent()
-        r = fetch_get(url, headers=headers, cookies=cookies, timeout=20)
-        if r.status_code == 200:
-            return _extract_channel_data(r.text, channel_identifier)
-        return None
-
+        retry = fetch_get(url, headers=headers, cookies=cookies, timeout=20)
+        return _extract_channel_data(retry.text, channel_identifier) if retry.status_code == 200 else None
     except requests.exceptions.Timeout:
-        logger.error(f"Timeout fetching YouTube channel {channel_identifier}")
-        return None
-    except requests.exceptions.RequestException as e:
-        logger.error(f"Error fetching YouTube channel {channel_identifier}: {e}")
-        return None
+        logger.error("Timeout fetching YouTube channel %s", channel_identifier)
+    except requests.exceptions.RequestException as exc:
+        logger.error("Error fetching YouTube channel %s: %s", channel_identifier, exc)
+    return None
 
 
-def _extract_channel_data(html: str, identifier: str) -> Optional[Dict]:
-    """Extract channel data from YouTube page HTML."""
-
-    results = {}
-
-    name_match = re.search(r'"channelMetadataRenderer":\{"title":"([^"]+)"', html)
-    if name_match:
-        results['channel_name'] = name_match.group(1)
-
-    desc_match = re.search(r'"description":"([^"]*)"', html)
-    if desc_match:
-        try:
-            results['description'] = desc_match.group(1).encode('utf-8').decode('unicode_escape')
-        except (UnicodeDecodeError, UnicodeEncodeError):
-            results['description'] = desc_match.group(1)
-
-    sub_patterns = [
-        r'"subscriberCountText":\{"simpleText":"([\d.,]+[KMB]?) subscribers?"',
-        r'"subscriberCountText":\{"accessibility":\{"accessibilityData":\{"label":"([\d.,]+[KMB]?) subscribers?"',
-    ]
-    for pattern in sub_patterns:
-        match = re.search(pattern, html, re.IGNORECASE)
-        if match:
-            results['subscriber_count'] = _parse_count(match.group(1))
-            break
-
-    handle_match = re.search(r'"canonicalChannelUrl":"https://www\.youtube\.com/@([^"]+)"', html)
-    if handle_match:
-        results['handle'] = handle_match.group(1)
-
-    channel_id_match = re.search(r'"channelId":"(UC[a-zA-Z0-9_-]{22})"', html)
-    if channel_id_match:
-        results['channel_id'] = channel_id_match.group(1)
-
-    email_match = re.search(r'"businessEmailLabel":\{"content":"([^"]+)"', html)
-    if email_match:
-        results['business_email'] = email_match.group(1)
-    else:
-        desc = results.get('description', '')
-        results['business_email'] = _extract_email(desc)
-
-    links = []
-    link_pattern = r'"urlEndpoint":\{"url":"(https?://[^"]+)"'
-    for match in re.finditer(link_pattern, html):
-        link = match.group(1)
-        if 'youtube.com' not in link and 'google.com' not in link:
-            clean_link = _clean_redirect_url(link)
-            if clean_link and clean_link not in links:
-                links.append(clean_link)
-    results['links'] = links[:5]
-
-    if 'channel_name' not in results:
-        return None
-
-    handle = results.get('handle', identifier.lstrip('@'))
-
-    return {
-        'username': handle,
-        'full_name': results.get('channel_name', ''),
-        'bio': results.get('description', ''),
-        'email': results.get('business_email', ''),
-        'follower_count': results.get('subscriber_count', 0),
-        'website': results['links'][0] if results.get('links') else '',
-        'links': results.get('links', []),
-        'channel_id': results.get('channel_id', ''),
-        'platform': 'youtube',
-        'profile_url': f'https://www.youtube.com/@{handle}',
-    }
+def _first(pattern: 're.Pattern', html: str) -> str:
+    m = pattern.search(html)
+    return m.group(1) if m else ''
 
 
-_parse_count = parse_abbreviated_number
-_extract_email = extract_email
+def _unescape(text: str) -> str:
+    try:
+        return text.encode('utf-8').decode('unicode_escape')
+    except (UnicodeDecodeError, UnicodeEncodeError):
+        return text
 
 
 def _clean_redirect_url(url: str) -> str:
-    """Extract actual URL from YouTube redirect wrapper."""
+    """Unwrap youtube.com/redirect?q=... links to the real destination."""
     if 'youtube.com/redirect' in url:
-        q_match = re.search(r'[?&]q=([^&]+)', url)
-        if q_match:
-            from urllib.parse import unquote
-            return unquote(q_match.group(1))
+        m = re.search(r'[?&]q=([^&]+)', url)
+        if m:
+            return unquote(m.group(1))
     return url
+
+
+def _external_links(html: str) -> list:
+    links: list = []
+    for m in _LINK_RE.finditer(html):
+        clean = _clean_redirect_url(m.group(1))  # unwrap first: redirects live on youtube.com
+        if any(host in clean for host in _INTERNAL_HOSTS):
+            continue
+        if clean not in links:
+            links.append(clean)
+    return links[:5]
+
+
+def _extract_channel_data(html: str, identifier: str) -> Optional[Dict]:
+    name = _first(_NAME_RE, html)
+    if not name:
+        return None
+
+    bio = _unescape(_first(_DESC_RE, html))
+    subs_text = next((s for s in (_first(p, html) for p in _SUBS_RES) if s), '')
+    handle = _first(_HANDLE_RE, html) or identifier.lstrip('@')
+    links = _external_links(html)
+    return {
+        'platform': 'youtube',
+        'username': handle,
+        'full_name': name,
+        'bio': bio,
+        'email': _first(_BIZ_MAIL_RE, html) or extract_email(bio),
+        'follower_count': parse_abbreviated_number(subs_text) if subs_text else 0,
+        'website': links[0] if links else '',
+        'links': links,
+        'channel_id': _first(_ID_RE, html),
+        'profile_url': f'https://www.youtube.com/@{handle}',
+    }
