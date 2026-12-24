@@ -1,13 +1,12 @@
 """discover -> scrape -> enrich -> filter -> rank -> export."""
 
-import csv
 import logging
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+from app.export import write_csv
 from app.lead.detect import Detected
 from app.prospect.discover import discover as _discover
 from app.prospect.query import SearchPlan
@@ -105,11 +104,4 @@ def run(plan: SearchPlan, per_platform: int = 10, workers: int = 3,
 
 def export_csv(leads: List[Dict[str, Any]], path: Optional[str] = None) -> str:
     path = path or f"prospects_{time.strftime('%Y%m%d_%H%M%S')}.csv"
-    with open(Path(path), 'w', newline='', encoding='utf-8') as f:
-        w = csv.DictWriter(f, fieldnames=CSV_FIELDS, extrasaction='ignore')
-        w.writeheader()
-        for lead in leads:
-            row = dict(lead)
-            row['platforms'] = ', '.join(lead.get('platforms') or [])
-            w.writerow(row)
-    return str(path)
+    return write_csv(path, leads, CSV_FIELDS)

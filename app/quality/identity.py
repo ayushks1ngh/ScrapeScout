@@ -62,9 +62,10 @@ def domain_of(url: str) -> str:
 def _profile_refs(lead: Dict[str, Any]) -> set:
     """(platform, identifier) pairs this lead links out to."""
     refs = set()
-    for url in list(lead.get('links') or []) + list((lead.get('socials') or {}).values()) \
+    links = [l.get('url') if isinstance(l, dict) else l for l in lead.get('links') or []]
+    for url in links + list((lead.get('socials') or {}).values()) \
             + [lead.get('website') or '']:
-        d = detect(url) if url else None
+        d = detect(url) if isinstance(url, str) else None
         if d:
             refs.add((d.platform, norm_username(d.identifier)))
     return refs

@@ -6,6 +6,8 @@ import os
 import time
 
 from app import config
+from app.export import write_csv
+from rich.markup import escape
 from rich.prompt import Prompt, Confirm
 from rich.table import Table
 from rich.progress import Progress, SpinnerColumn, TextColumn
@@ -14,6 +16,9 @@ from rich.rule import Rule
 from app.cli.ui import (ACCENT, ACCENT_DIM, VERBOSE, console, _platform_header, _profile_card, _success_summary, _export_result, _no_results)
 from app.scrapers.stealth import random_delay
 from app.scrapers.instagram import scrape_profile_no_login
+
+logger = logging.getLogger(__name__)
+
 
 def enrich_profiles(profiles):
     if not profiles:
@@ -42,7 +47,11 @@ def enrich_profiles(profiles):
             had_email = bool(p.get('email'))
             had_phone = bool(p.get('phone'))
 
-            result = enricher.enrich_lead(p)
+            try:
+                result = enricher.enrich_lead(p)
+            except Exception as exc:  # keep the scraped lead even if enrichment breaks on it
+                logger.warning("Enrichment failed for %s: %s", p.get('username', '?'), exc)
+                result = p
             enriched.append(result)
 
             if result.get('email') and not had_email:
@@ -87,8 +96,8 @@ def enrich_profiles(profiles):
             score_color = 'green' if email_score >= 70 else 'yellow' if email_score >= 40 else 'red'
             verified = 'Yes' if e.get('email_verified') else 'No'
             t.add_row(
-                name[:25],
-                e['email'],
+                escape(name[:25]),
+                escape(e['email']),
                 f"[{score_color}]{email_score}%[/{score_color}]",
                 e.get('email_source', '?'),
                 verified
@@ -118,7 +127,7 @@ def _standard_scrape_loop(scraper_func, items, label_prefix="@", delay_range=Non
 
     for i, item in enumerate(items, 1):
         with Progress(SpinnerColumn(), TextColumn("[progress.description]{task.description}"), console=console, transient=True) as progress:
-            task = progress.add_task(f"[white]Scraping {label_prefix}{item}  [dim]({i}/{len(items)})[/dim]", total=None)
+            task = progress.add_task(f"[white]Scraping {label_prefix}{escape(item)}  [dim]({i}/{len(items)})[/dim]", total=None)
             try:
                 prev_level = logging.getLogger().level
                 if not VERBOSE:
@@ -133,18 +142,18 @@ def _standard_scrape_loop(scraper_func, items, label_prefix="@", delay_range=Non
                     _profile_card(profile)
                 else:
                     progress.stop()
-                    console.print(f"  [red]✗[/red] [dim]{label_prefix}{item} — not found[/dim]")
+                    console.print(f"  [red]✗[/red] [dim]{label_prefix}{escape(item)} — not found[/dim]")
             except RuntimeError as e:
                 if not VERBOSE:
                     logging.getLogger().setLevel(prev_level)
                 progress.stop()
-                console.print(f"  [bold red]✗ {label_prefix}{item} — rate limited[/bold red]")
+                console.print(f"  [bold red]✗ {label_prefix}{escape(item)} — rate limited[/bold red]")
                 break
             except Exception as e:
                 if not VERBOSE:
                     logging.getLogger().setLevel(prev_level)
                 progress.stop()
-                console.print(f"  [red]✗[/red] [dim]{label_prefix}{item} — {str(e)[:80]}[/dim]")
+                console.print(f"  [red]✗[/red] [dim]{label_prefix}{escape(item)} — {escape(str(e)[:80])}[/dim]")
 
         if i < len(items):
             random_delay(*delay_range)
@@ -160,11 +169,7 @@ def _standard_export(profiles, total, platform_name, item_type="profiles"):
         if Confirm.ask("[+] Export to CSV?", default=True):
             timestamp = time.strftime("%Y%m%d_%H%M%S")
             filename = f"{platform_name}_export_{timestamp}.csv"
-            with open(filename, 'w', newline='', encoding='utf-8') as f:
-                if profiles:
-                    writer = csv.DictWriter(f, fieldnames=profiles[0].keys())
-                    writer.writeheader()
-                    writer.writerows(profiles)
+            write_csv(filename, profiles)
             _export_result(filename, len(profiles), item_type)
     else:
         _no_results()
@@ -343,14 +348,7 @@ def scrape_linktree_interactive():
                         flat[f'social_{platform}'] = handle
                 export_profiles.append(flat)
 
-            with open(filename, 'w', newline='', encoding='utf-8') as f:
-                if export_profiles:
-                    all_keys = set()
-                    for p in export_profiles:
-                        all_keys.update(p.keys())
-                    writer = csv.DictWriter(f, fieldnames=sorted(all_keys))
-                    writer.writeheader()
-                    writer.writerows(export_profiles)
+            write_csv(filename, export_profiles)
             _export_result(filename, len(profiles))
     else:
         _no_results()
@@ -456,7 +454,7 @@ def scrape_from_file():
 
         for i, username in enumerate(usernames, 1):
             with Progress(SpinnerColumn(), TextColumn("[progress.description]{task.description}"), console=console, transient=True) as progress:
-                task = progress.add_task(f"[white]@{username}  [dim]({i}/{len(usernames)})[/dim]", total=None)
+                task = progress.add_task(f"[white]@{escape(username)}  [dim]({i}/{len(usernames)})[/dim]", total=None)
 
                 try:
                     prev_level = logging.getLogger().level
@@ -471,16 +469,16 @@ def scrape_from_file():
                         successful += 1
                         follower_count = profile.get('follower_count', 0) or profile.get('subscribers', 0) or 0
                         progress.stop()
-                        console.print(f"  [green]✓[/green] @{username}  [dim]{follower_count:,} followers[/dim]")
+                        console.print(f"  [green]✓[/green] @{escape(username)}  [dim]{follower_count:,} followers[/dim]")
                     else:
                         progress.stop()
-                        console.print(f"  [red]✗[/red] [dim]@{username}[/dim]")
+                        console.print(f"  [red]✗[/red] [dim]@{escape(username)}[/dim]")
 
                 except Exception as e:
                     if not VERBOSE:
                         logging.getLogger().setLevel(prev_level)
                     progress.stop()
-                    console.print(f"  [red]✗[/red] [dim]@{username}[/dim]")
+                    console.print(f"  [red]✗[/red] [dim]@{escape(username)}[/dim]")
 
             if i < len(usernames):
                 random_delay(*_get_delay_range((1.5, 4.0)))
@@ -491,11 +489,7 @@ def scrape_from_file():
             timestamp = time.strftime("%Y%m%d_%H%M%S")
             export_filename = f"{platform_key}_export_{timestamp}.csv"
 
-            with open(export_filename, 'w', newline='', encoding='utf-8') as f:
-                if profiles:
-                    writer = csv.DictWriter(f, fieldnames=profiles[0].keys())
-                    writer.writeheader()
-                    writer.writerows(profiles)
+            write_csv(export_filename, profiles)
 
             _success_summary(successful, len(usernames))
             _export_result(export_filename, successful)
@@ -505,6 +499,6 @@ def scrape_from_file():
     except FileNotFoundError:
         console.print(f"\n[red]✗ Error: File '{filename}' not found![/red]")
     except Exception as e:
-        console.print(f"\n[red]✗ Error: {e}[/red]")
+        console.print(f"\n[red]✗ Error: {escape(str(e))}[/red]")
 
 

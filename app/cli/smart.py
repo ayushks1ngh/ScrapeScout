@@ -1,6 +1,7 @@
 """Smart scrape, find, any-URL lead and health report flows."""
 
 
+from rich.markup import escape
 from rich.prompt import Prompt, Confirm
 from rich.table import Table
 from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, MofNCompleteColumn
@@ -30,7 +31,7 @@ def smart_scrape_interactive():
         console.print("[red]✗ Nothing extracted (blocked page, LLM unreachable, or empty result).[/red]")
         return
     import json
-    console.print(json.dumps(result, indent=2, ensure_ascii=False))
+    console.print(json.dumps(result, indent=2, ensure_ascii=False), markup=False)
 
 
 def _lead_json(url: str):
@@ -48,8 +49,8 @@ def _show_plan(plan):
         lo = f"{plan.min_followers:,}" if plan.min_followers is not None else "0"
         hi = f"{plan.max_followers:,}" if plan.max_followers is not None else "any"
         rng = f"{lo} to {hi}"
-    console.print(f"  [dim]looking for[/dim]  {plan.terms or '(anything)'}")
-    console.print(f"  [dim]location   [/dim]  {plan.location or 'any'}")
+    console.print(f"  [dim]looking for[/dim]  {escape(plan.terms or '(anything)')}")
+    console.print(f"  [dim]location   [/dim]  {escape(plan.location or 'any')}")
     console.print(f"  [dim]platforms  [/dim]  {', '.join(plan.platforms)}")
     console.print(f"  [dim]followers  [/dim]  {rng or 'any'}")
     console.print()
@@ -90,9 +91,9 @@ def _run_find(query: str, limit: int, confirm: bool = True):
     for l in leads[:15]:
         table.add_row(str(l.get('quality_score', l.get('lead_score', 0))),
                       ', '.join(l.get('platforms') or [l.get('platform', '')]),
-                      (l.get('full_name') or l.get('username') or '')[:28],
+                      escape((l.get('full_name') or l.get('username') or '')[:28]),
                       f"{l.get('total_reach', l.get('follower_count', 0)):,}" + ("?" if l.get('followers_unknown') else ""),
-                      l.get('email', '') or "-")
+                      escape(l.get('email') or "-"))
     console.print(table)
     console.print("[dim]Score reasons are in the score_explain column of the CSV.[/dim]")
     path = export_csv(leads)
@@ -120,7 +121,7 @@ def lead_from_url_interactive():
         console.print("[red]✗ No lead found (blocked page, nothing person-like on it, or not found).[/red]")
         return
     console.print(f"[dim]source: {res.source}  |  tier: {res.tier}[/dim]")
-    console.print(out)
+    console.print(out, markup=False)
 
 
 def scraper_health_interactive():
