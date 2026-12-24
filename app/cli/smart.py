@@ -53,6 +53,8 @@ def _show_plan(plan):
     console.print(f"  [dim]location   [/dim]  {escape(plan.location or 'any')}")
     console.print(f"  [dim]platforms  [/dim]  {', '.join(plan.platforms)}")
     console.print(f"  [dim]followers  [/dim]  {rng or 'any'}")
+    for note in plan.notes:
+        console.print(f"  [yellow]note[/yellow]         {escape(note)}")
     console.print()
 
 
