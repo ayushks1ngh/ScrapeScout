@@ -1,9 +1,9 @@
 """A creator's only link is often a Linktree: its email and website belong to the lead."""
 import pytest
 
-from app.scrapers import enrichment, linktree
-from app.scrapers.enrichment import LeadEnricher
-from app.scrapers.utils import own_website, with_scheme
+from scrapescout.scrapers import enrichment, linktree
+from scrapescout.scrapers.enrichment import LeadEnricher
+from scrapescout.scrapers.utils import own_website, with_scheme
 
 PAGE = {'platform': 'linktree', 'username': 'jane', 'email': 'jane@x.io', 'phone': '', 'website': 'https://jane.io',
         'links': [{'title': 'Site', 'url': 'https://jane.io'}, {'title': 'YT', 'url': 'https://youtube.com/@jane'}],

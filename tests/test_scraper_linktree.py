@@ -1,5 +1,5 @@
 import json
-from app.scrapers import linktree as lt
+from scrapescout.scrapers import linktree as lt
 
 
 def test_linktree_next_data():

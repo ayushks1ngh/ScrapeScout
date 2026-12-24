@@ -1,7 +1,7 @@
 import pytest
 
-from app import ratelimit
-from app.scrapers import emailguess
+from scrapescout import ratelimit
+from scrapescout.scrapers import emailguess
 
 
 @pytest.fixture(autouse=True)

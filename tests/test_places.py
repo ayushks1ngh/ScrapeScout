@@ -1,10 +1,10 @@
 """Local businesses from OpenStreetMap, with canned answers."""
 import pytest
 
-from app.prospect import discover as D
-from app.prospect import pipeline, places
-from app.prospect.engines import SearchBlocked
-from app.prospect.query import SearchPlan, parse_query
+from scrapescout.prospect import discover as D
+from scrapescout.prospect import pipeline, places
+from scrapescout.prospect.engines import SearchBlocked
+from scrapescout.prospect.query import SearchPlan, parse_query
 
 AUSTIN = [{'osm_type': 'node', 'osm_id': 5, 'category': 'place', 'lat': '1', 'lon': '2'},
           {'osm_type': 'relation', 'osm_id': 113314, 'category': 'boundary', 'lat': '30.2', 'lon': '-97.7'}]
@@ -107,6 +107,7 @@ def test_business_is_joined_with_its_own_profile():
 
 
 def test_second_map_server_is_asked_when_the_first_is_busy(monkeypatch):
+    monkeypatch.setattr(places, 'BUSY_PAUSE', 0)
     asked = []
 
     def request(name, method, url, timeout, **kw):
@@ -119,3 +120,18 @@ def test_second_map_server_is_asked_when_the_first_is_busy(monkeypatch):
     monkeypatch.setattr(places, '_request', lambda *a, **k: {'elements': [], 'remark': 'runtime error: Query timed out'})
     with pytest.raises(SearchBlocked, match='ran out of time'):
         places._map_data('other')
+
+
+def test_old_map_answer_is_used_when_the_servers_are_busy(monkeypatch):
+    import os
+    monkeypatch.setattr(places, '_ask_map', lambda q: {'elements': [1]})
+    places._map_data('q')
+    file, = (places.home() / 'map').iterdir()
+    os.utime(file, (0, 0))
+
+    def busy(q):
+        raise SearchBlocked('busy')
+    monkeypatch.setattr(places, '_ask_map', busy)
+    assert places._map_data('q') == {'elements': [1]}
+    with pytest.raises(SearchBlocked):
+        places._map_data('never asked before')

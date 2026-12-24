@@ -1,4 +1,4 @@
-from app.scrapers import twitch
+from scrapescout.scrapers import twitch
 
 
 def test_format_profile_pulls_links_roles_and_email():

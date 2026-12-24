@@ -2,8 +2,8 @@ import pytest
 
 pytest.importorskip('scrapling')
 
-from app.healing import engine  # noqa: E402
-from app.healing.cache import Cache  # noqa: E402
+from scrapescout.healing import engine  # noqa: E402
+from scrapescout.healing.cache import Cache  # noqa: E402
 
 PAGE_A = ('<html><body><h1 class="chan-title">Jane Doe</h1>'
           '<p class="about-text">I coach founders on pricing.</p></body></html>')

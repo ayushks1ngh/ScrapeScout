@@ -1,6 +1,6 @@
 import json
 
-from app.scrapers import pinterest
+from scrapescout.scrapers import pinterest
 
 
 def blob(data):

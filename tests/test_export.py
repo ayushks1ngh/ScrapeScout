@@ -3,11 +3,11 @@ import csv
 
 import pytest
 
-from app.cli import flows, ui
-from app.export import cell, write_csv
-from app.lead.detect import Detected
-from app.prospect import pipeline
-from app.prospect.query import SearchPlan
+from scrapescout.cli import flows, ui
+from scrapescout.export import cell, write_csv
+from scrapescout.lead.detect import Detected
+from scrapescout.prospect import pipeline
+from scrapescout.prospect.query import SearchPlan
 
 
 def read(path):
@@ -48,7 +48,7 @@ def test_profile_card_shows_brackets_literally():
 
 
 def test_enrichment_failure_keeps_the_lead(monkeypatch):
-    from app.scrapers.enrichment import LeadEnricher
+    from scrapescout.scrapers.enrichment import LeadEnricher
 
     def enrich(self, lead):
         if lead['username'] == 'a':

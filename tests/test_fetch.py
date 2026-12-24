@@ -1,7 +1,7 @@
 """fetch() tier escalation, using fake runners (no network, no Scrapling needed)."""
 import pytest
 
-from app.scrapers import fetch as F
+from scrapescout.scrapers import fetch as F
 
 GOOD = '<html>' + 'x' * 500 + '</html>'
 BLOCKED = '<html>Just a moment... cf-chl</html>' + 'x' * 400

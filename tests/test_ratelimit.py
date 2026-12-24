@@ -1,5 +1,5 @@
-from app import ratelimit
-from app.scrapers import fetch as F
+from scrapescout import ratelimit
+from scrapescout.scrapers import fetch as F
 
 GOOD = '<html>' + 'x' * 500 + '</html>'
 

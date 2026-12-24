@@ -1,6 +1,6 @@
 import json
 
-from app.scrapers import youtube
+from scrapescout.scrapers import youtube
 
 
 def link(url):

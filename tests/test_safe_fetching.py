@@ -5,12 +5,12 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from app import netguard
-from app.cli import flows
-from app.scrapers import fetch as F
-from app.scrapers import instagram, twitch
-from app.scrapers.enrichment import LeadEnricher
-from app.scrapers.stealth import ProxyUnavailable
+from scrapescout import netguard
+from scrapescout.cli import flows
+from scrapescout.scrapers import fetch as F
+from scrapescout.scrapers import instagram, twitch
+from scrapescout.scrapers.enrichment import LeadEnricher
+from scrapescout.scrapers.stealth import ProxyUnavailable
 
 GOOD = '<html>' + 'x' * 500 + '</html>'
 

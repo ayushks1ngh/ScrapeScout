@@ -2,7 +2,7 @@ import pytest
 
 pytest.importorskip('scrapling')
 
-from app.healing.induce import apply_selectors, induce  # noqa: E402
+from scrapescout.healing.induce import apply_selectors, induce  # noqa: E402
 
 OLD = '''<html><body><div class="header"><h1 class="channel-title">Jane Doe</h1>
 <span id="handle">janedoe</span></div>

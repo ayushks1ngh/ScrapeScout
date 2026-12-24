@@ -1,7 +1,7 @@
 import json
 
-from app.healing.generic import extract
-from app.healing.schema import is_valid
+from scrapescout.healing.generic import extract
+from scrapescout.healing.schema import is_valid
 
 LD = {'@context': 'https://schema.org', '@type': 'Person', 'name': 'Jane Doe',
       'alternateName': '@janedoe', 'description': 'Coach', 'email': 'JANE@acme.io',

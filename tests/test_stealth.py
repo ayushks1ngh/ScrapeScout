@@ -1,6 +1,6 @@
 import pytest
 import requests
-from app.scrapers import stealth
+from scrapescout.scrapers import stealth
 
 
 def test_proxy_priority_and_scheme(monkeypatch, tmp_path):

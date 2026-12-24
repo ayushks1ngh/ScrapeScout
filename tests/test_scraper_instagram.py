@@ -1,6 +1,6 @@
 import json
 
-from app.scrapers import instagram as ig
+from scrapescout.scrapers import instagram as ig
 
 PAGE = ('<script>{"username":"jane","full_name":"Jane D","biography":"mail jane@x.io \\u2728",'
         '"follower_count":1200,"following_count":10,"media_count":7,"is_verified":true,'

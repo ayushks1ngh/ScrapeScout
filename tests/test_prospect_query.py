@@ -1,6 +1,6 @@
 import pytest
 
-from app.prospect.query import DEFAULT_PLATFORMS, parse_query
+from scrapescout.prospect.query import DEFAULT_PLATFORMS, parse_query
 
 
 def test_full_sentence():

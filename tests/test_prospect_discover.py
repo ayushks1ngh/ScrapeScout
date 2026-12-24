@@ -2,10 +2,10 @@ from urllib.parse import quote
 
 import pytest
 
-from app.prospect import engines
-from app.prospect.discover import SearchBlocked, build_query, discover, parse_results, search
-from app.prospect.query import SearchPlan
-from app.scrapers.fetch import FetchResult
+from scrapescout.prospect import engines
+from scrapescout.prospect.discover import SearchBlocked, build_query, discover, parse_results, search
+from scrapescout.prospect.query import SearchPlan
+from scrapescout.scrapers.fetch import FetchResult
 
 
 def ddg(*urls):
@@ -168,3 +168,12 @@ def test_github_loosens_a_search_that_finds_nobody(api):
     assert engines.github(SearchPlan(terms='machine learning engineers', max_followers=50), 5) == ['https://github.com/jane']
     assert [c[1]['params']['q'] for c in calls] == ['machine learning engineer in:bio followers:0..50 type:user',
                                                     'machine learning in:bio followers:0..50 type:user']
+
+
+def test_twitch_is_asked_for_the_topic_only(monkeypatch):
+    from scrapescout.scrapers import twitch
+    asked = []
+    monkeypatch.setattr(twitch, 'search_channels', lambda text, limit: asked.append(text) or ['gothamchess'])
+    assert engines.twitch(SearchPlan(terms='chess channels'), 5) == ['https://www.twitch.tv/gothamchess']
+    engines.twitch(SearchPlan(terms='streamers', location='Berlin'), 5)
+    assert asked == ['chess', 'streamers Berlin']

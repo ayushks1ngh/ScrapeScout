@@ -1,4 +1,4 @@
-from app.healing.report import summarize
+from scrapescout.healing.report import summarize
 
 
 def row(platform, tier, runs, ok):

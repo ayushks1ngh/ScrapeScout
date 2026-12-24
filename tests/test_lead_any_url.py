@@ -1,8 +1,8 @@
 import pytest
 
-from app.healing import engine
-from app.lead import any_url
-from app.scrapers.fetch import FetchResult
+from scrapescout.healing import engine
+from scrapescout.lead import any_url
+from scrapescout.scrapers.fetch import FetchResult
 
 PAGE = '''<html><head><title>Acme Studio</title>
 <meta property="og:title" content="Jane Doe | Acme Studio">

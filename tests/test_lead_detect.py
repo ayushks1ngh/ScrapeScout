@@ -1,6 +1,6 @@
 import pytest
 
-from app.lead.detect import detect
+from scrapescout.lead.detect import detect
 
 
 @pytest.mark.parametrize('url,platform,ident', [

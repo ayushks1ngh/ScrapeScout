@@ -1,4 +1,4 @@
-from app.quality.merge import cluster, dedupe, merge
+from scrapescout.quality.merge import cluster, dedupe, merge
 
 
 def ig():
