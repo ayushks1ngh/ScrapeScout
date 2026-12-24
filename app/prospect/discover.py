@@ -26,6 +26,22 @@ SITE_FILTERS = {
     'linktree': 'site:linktr.ee',
 }
 
+_CHALLENGE = ('anomaly-modal', 'bots use duckduckgo', 'captcha')
+_NO_RESULTS = ('no results', 'no more results')
+
+
+class SearchBlocked(Exception):
+    """The search engine refused, or sent a page that is neither results nor "no results"."""
+
+
+class Found(Dict[str, List[Detected]]):
+    """{platform: [Detected...]}, plus `problems`: {platform: why its search failed}."""
+
+    def __init__(self):
+        super().__init__()
+        self.problems: Dict[str, str] = {}
+
+
 _HREF = re.compile(r'<a[^>]+href="([^"]+)"', re.IGNORECASE)
 
 
@@ -53,14 +69,31 @@ def build_query(plan: SearchPlan, platform: str) -> str:
     return f"{SITE_FILTERS.get(platform, '')} {plan.search_text()}".strip()
 
 
+def _why_blocked(res) -> str:
+    if res is None:
+        return 'the search engine could not be reached'
+    text = (res.text or '').lower()
+    if any(sign in text for sign in _CHALLENGE):
+        return 'the search engine asked for a robot check'
+    if not res.ok:
+        return f'the search engine refused the request (HTTP {res.status})'
+    if not parse_results(res.text) and not any(sign in text for sign in _NO_RESULTS):
+        return 'the search engine sent a page that could not be read'
+    return ''
+
+
 def search(query: str, pages: int = 1, fetcher: Optional[Callable] = None) -> List[str]:
+    """Result URLs. Raises SearchBlocked if the first page fails; later pages just end the list."""
     if fetcher is None:
         from app.scrapers.fetch import fetch as fetcher
     out: List[str] = []
     for i in range(pages):
         res = fetcher(SEARCH_URL.format(q=quote_plus(query), offset=i * PAGE_SIZE))
-        if not res or not res.ok:
-            logger.debug(f"search blocked or empty for {query!r} (page {i})")
+        problem = _why_blocked(res)
+        if problem:
+            logger.warning("Search failed for %r (page %d): %s", query, i + 1, problem)
+            if i == 0:
+                raise SearchBlocked(problem)
             break
         found = parse_results(res.text)
         if not found:
@@ -70,12 +103,17 @@ def search(query: str, pages: int = 1, fetcher: Optional[Callable] = None) -> Li
 
 
 def discover(plan: SearchPlan, per_platform: int = 10, pages: int = 1,
-             fetcher: Optional[Callable] = None) -> Dict[str, List[Detected]]:
-    """{platform: [Detected...]}, only URLs that look like real profiles, deduped."""
-    result: Dict[str, List[Detected]] = {}
+             fetcher: Optional[Callable] = None) -> Found:
+    """Only URLs that look like real profiles, deduped. Failed searches are listed in `.problems`."""
+    result = Found()
     for platform in plan.platforms:
         seen, picked = set(), []
-        for url in search(build_query(plan, platform), pages=pages, fetcher=fetcher):
+        try:
+            urls = search(build_query(plan, platform), pages=pages, fetcher=fetcher)
+        except SearchBlocked as exc:
+            result.problems[platform] = str(exc)
+            urls = []
+        for url in urls:
             d = detect(url)
             if not d or d.platform != platform:
                 continue

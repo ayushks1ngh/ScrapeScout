@@ -5,6 +5,8 @@ import logging
 import re
 from typing import Dict, Optional
 
+import requests
+
 from app.healing.engine import heal
 from app.scrapers.fetch import get as fetch_get
 from app.scrapers.stealth import random_user_agent
@@ -32,7 +34,7 @@ def scrape_tiktok_profile(username: str) -> Optional[Dict]:
     logger.info("Scraping TikTok profile: %s", url)
     try:
         resp = fetch_get(url, headers=_headers())
-    except Exception as exc:
+    except requests.exceptions.RequestException as exc:
         logger.error("Request error for @%s: %s", username, exc)
         return None
     if resp.status != 200:

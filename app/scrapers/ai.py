@@ -56,7 +56,7 @@ def _config() -> Dict:
     return {'llm': llm, 'verbose': False, 'headless': True}
 
 
-def ai_extract(url: str, prompt: str = CONTACT_PROMPT) -> Optional[Dict]:
+def ai_extract(url: str, prompt: str = CONTACT_PROMPT, public_only: bool = False) -> Optional[Dict]:
     """Fetch `url` and extract what `prompt` asks for. None if AI is off or it fails."""
     if not ai_enabled():
         return None
@@ -66,7 +66,7 @@ def ai_extract(url: str, prompt: str = CONTACT_PROMPT) -> Optional[Dict]:
         logger.debug("scrapegraphai not installed")
         return None
 
-    res = fetch(url)
+    res = fetch(url, public_only=public_only)
     if not res or not res.ok:
         return None
 
@@ -89,7 +89,7 @@ def ai_extract(url: str, prompt: str = CONTACT_PROMPT) -> Optional[Dict]:
 
 def ai_enrich_website(url: str) -> Dict:
     """Contact details from a lead's website via the LLM. Empty dict if unavailable."""
-    data = ai_extract(url) or {}
+    data = ai_extract(url, public_only=True) or {}
     content = data.get('content') if isinstance(data.get('content'), dict) else data
     clean = {}
     for k in ('name', 'company', 'role', 'email', 'phone', 'location'):

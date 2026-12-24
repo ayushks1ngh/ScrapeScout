@@ -16,7 +16,7 @@ import httpx
 from app.scrapers import contacts, emailguess
 from app.scrapers.ai import ai_enabled, ai_enrich_website
 from app.scrapers.fetch import fetch
-from app.scrapers.stealth import random_delay
+from app.scrapers.stealth import ProxyUnavailable, random_delay
 from app.scrapers.utils import as_bool, as_int
 
 logger = logging.getLogger(__name__)
@@ -145,9 +145,11 @@ class LeadEnricher:
 
     def _fetch_page(self, url: str) -> Optional[str]:
         try:
-            res = fetch(url, timeout=15)
+            res = fetch(url, timeout=15, public_only=True)  # the link came from a stranger's profile
             if res and res.ok:
                 return res.text
+        except ProxyUnavailable:
+            raise
         except Exception as exc:
             logger.debug("Error fetching %s: %s", url, exc)
         return None

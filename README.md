@@ -104,7 +104,7 @@ SCRAPESCOUT_PROXY_FILE=proxies.txt
 SCRAPESCOUT_FREE_PROXY=true
 ```
 
-Proxies are optional. All scrapers work without them. Twitch automatically falls back to a direct connection if the proxy fails.
+Proxies are optional. All scrapers work without them. If a proxy is configured but cannot be used, scraping stops with a message instead of connecting directly. LinkedIn, Hunter.io, DNS lookups and email checks do not go through the proxy.
 
 ## How Enrichment Works
 

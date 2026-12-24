@@ -1,6 +1,8 @@
 from urllib.parse import quote
 
-from app.prospect.discover import build_query, discover, parse_results, search
+import pytest
+
+from app.prospect.discover import SearchBlocked, build_query, discover, parse_results, search
 from app.prospect.query import SearchPlan
 from app.scrapers.fetch import FetchResult
 
@@ -36,9 +38,31 @@ def test_build_query():
     assert build_query(plan, 'tiktok').startswith('site:tiktok.com/@')
 
 
-def test_search_stops_on_blocked_page():
-    f = lambda url, **kw: FetchResult(url=url, status=403, text='', engine='http')  # noqa: E731
-    assert search('x', pages=3, fetcher=f) == []
+def page(status, text):
+    return lambda url, **kw: FetchResult(url=url, status=status, text=text, engine='http')
+
+
+@pytest.mark.parametrize('fetcher,why', [
+    (page(403, ''), 'HTTP 403'),
+    (page(202, '<div class="anomaly-modal">'), 'robot check'),
+    (page(200, '<p>something new</p>'), 'could not be read'),
+    (lambda url, **kw: None, 'could not be reached'),
+])
+def test_a_failed_search_is_not_an_empty_one(fetcher, why):
+    with pytest.raises(SearchBlocked, match=why):
+        search('x', pages=3, fetcher=fetcher)
+    out = discover(SearchPlan(platforms=['tiktok']), fetcher=fetcher)
+    assert out == {'tiktok': []} and why in out.problems['tiktok']
+
+
+def test_no_results_is_not_a_failure():
+    out = discover(SearchPlan(platforms=['tiktok']), fetcher=page(200, '<b>No results.</b>'))
+    assert out == {'tiktok': []} and out.problems == {}
+
+
+def test_a_block_on_a_later_page_keeps_earlier_results():
+    pages = iter([page(200, ddg('https://a.com/1')), page(403, '')])
+    assert search('x', pages=2, fetcher=lambda url, **kw: next(pages)(url)) == ['https://a.com/1']
 
 
 def test_search_paginates():

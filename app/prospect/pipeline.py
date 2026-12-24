@@ -53,7 +53,7 @@ def run(plan: SearchPlan, per_platform: int = 10, workers: int = 3,
         scrape_fn: Callable[[Detected], Optional[Dict[str, Any]]] = _default_scrape,
         enrich_fn: Callable[[Dict[str, Any]], Dict[str, Any]] = _default_enrich,
         on_progress: Optional[Callable[[str, int, int], None]] = None) -> Dict[str, Any]:
-    """Returns {'leads': ranked list, 'stats': {...}}. Individual failures never abort the run."""
+    """Returns {'leads': ranked list, 'stats': {...}, 'search_problems': {platform: why}}. Individual failures never abort the run."""
     found = discover_fn(plan, per_platform=per_platform)
     candidates = [d for ds in found.values() for d in ds]
     stats = {'discovered': len(candidates), 'scraped': 0, 'enriched': 0, 'filtered_out': 0, 'failed': 0,
@@ -100,7 +100,8 @@ def run(plan: SearchPlan, per_platform: int = 10, workers: int = 3,
 
     unique = dedupe(leads)
     stats['merged'] = len(leads) - len(unique)
-    return {'leads': rank([scoring.apply(l) for l in unique]), 'stats': stats}
+    return {'leads': rank([scoring.apply(l) for l in unique]), 'stats': stats,
+            'search_problems': getattr(found, 'problems', {})}
 
 
 def export_csv(leads: List[Dict[str, Any]], path: Optional[str] = None) -> str:

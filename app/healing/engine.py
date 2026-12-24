@@ -116,6 +116,7 @@ def heal(platform: str, url: str, html: str,
 
     if result is None:
         result = HealResult(None, 'none')
+        logger.warning("%s: the page loaded but no profile could be read from it", platform)
     cache.record_run(platform, result.tier, result.lead is not None)
     if result.healed:
         logger.info(f"{platform}: healed via {result.tier} tier")

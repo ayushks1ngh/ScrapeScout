@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 
 from app import config
+from rich.markup import escape
 from rich.prompt import Prompt, Confirm
 from rich.table import Table
 from rich import box
@@ -86,8 +87,12 @@ def settings_menu():
 
     elif choice == '4':
         console.print("[white]Testing connection...[/white]")
-        from app.scrapers.stealth import get_proxy
-        px = get_proxy()
+        from app.scrapers.stealth import ProxyUnavailable, get_proxy
+        try:
+            px = get_proxy()
+        except ProxyUnavailable as e:
+            console.print(f"[red]✗ {escape(str(e))}[/red]")
+            return
         if not px:
             console.print("[dim]No proxy configured, testing direct...[/dim]")
             try:

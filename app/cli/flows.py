@@ -7,6 +7,7 @@ import time
 
 from app import config
 from app.export import write_csv
+from app.logsetup import captured_problems
 from rich.markup import escape
 from rich.prompt import Prompt, Confirm
 from rich.table import Table
@@ -119,6 +120,20 @@ def _get_delay_range(fallback=(1.0, 2.5)):
         return fallback
 
 
+def _scrape_one(scraper_func, item):
+    """Run one scraper. Returns (profile or None, why it failed, whether the batch should stop)."""
+    with captured_problems(quiet=not VERBOSE) as problems:
+        try:
+            profile = scraper_func(item)
+        except RuntimeError as exc:  # rate limited, or the configured proxy cannot be used
+            logger.warning("Stopped at %s: %s", item, exc)
+            return None, str(exc), True
+        except Exception as exc:
+            logger.warning("Scrape failed for %s: %s", item, exc)
+            return None, str(exc)[:120] or type(exc).__name__, False
+    return profile, (problems[-1][:160] if problems else 'not found'), False
+
+
 def _standard_scrape_loop(scraper_func, items, label_prefix="@", delay_range=None):
     """Shared scrape loop: spinner per item, then profile card. Clean output."""
     if delay_range is None:
@@ -128,32 +143,16 @@ def _standard_scrape_loop(scraper_func, items, label_prefix="@", delay_range=Non
     for i, item in enumerate(items, 1):
         with Progress(SpinnerColumn(), TextColumn("[progress.description]{task.description}"), console=console, transient=True) as progress:
             task = progress.add_task(f"[white]Scraping {label_prefix}{escape(item)}  [dim]({i}/{len(items)})[/dim]", total=None)
-            try:
-                prev_level = logging.getLogger().level
-                if not VERBOSE:
-                    logging.getLogger().setLevel(logging.CRITICAL)
-                profile = scraper_func(item)
-                if not VERBOSE:
-                    logging.getLogger().setLevel(prev_level)
-
-                if profile:
-                    profiles.append(profile)
-                    progress.stop()
-                    _profile_card(profile)
-                else:
-                    progress.stop()
-                    console.print(f"  [red]✗[/red] [dim]{label_prefix}{escape(item)} — not found[/dim]")
-            except RuntimeError as e:
-                if not VERBOSE:
-                    logging.getLogger().setLevel(prev_level)
-                progress.stop()
-                console.print(f"  [bold red]✗ {label_prefix}{escape(item)} — rate limited[/bold red]")
-                break
-            except Exception as e:
-                if not VERBOSE:
-                    logging.getLogger().setLevel(prev_level)
-                progress.stop()
-                console.print(f"  [red]✗[/red] [dim]{label_prefix}{escape(item)} — {escape(str(e)[:80])}[/dim]")
+            profile, reason, stop = _scrape_one(scraper_func, item)
+            progress.stop()
+        if profile:
+            profiles.append(profile)
+            _profile_card(profile)
+        else:
+            console.print(f"  [red]✗[/red] [dim]{label_prefix}{escape(item)} — {escape(reason)}[/dim]")
+        if stop:
+            console.print("  [yellow]Stopped early. Leads scraped so far are kept.[/yellow]")
+            break
 
         if i < len(items):
             random_delay(*delay_range)
@@ -456,29 +455,18 @@ def scrape_from_file():
             with Progress(SpinnerColumn(), TextColumn("[progress.description]{task.description}"), console=console, transient=True) as progress:
                 task = progress.add_task(f"[white]@{escape(username)}  [dim]({i}/{len(usernames)})[/dim]", total=None)
 
-                try:
-                    prev_level = logging.getLogger().level
-                    if not VERBOSE:
-                        logging.getLogger().setLevel(logging.CRITICAL)
-                    profile = scraper_func(username)
-                    if not VERBOSE:
-                        logging.getLogger().setLevel(prev_level)
-
-                    if profile:
-                        profiles.append(profile)
-                        successful += 1
-                        follower_count = profile.get('follower_count', 0) or profile.get('subscribers', 0) or 0
-                        progress.stop()
-                        console.print(f"  [green]✓[/green] @{escape(username)}  [dim]{follower_count:,} followers[/dim]")
-                    else:
-                        progress.stop()
-                        console.print(f"  [red]✗[/red] [dim]@{escape(username)}[/dim]")
-
-                except Exception as e:
-                    if not VERBOSE:
-                        logging.getLogger().setLevel(prev_level)
-                    progress.stop()
-                    console.print(f"  [red]✗[/red] [dim]@{escape(username)}[/dim]")
+                profile, reason, stop = _scrape_one(scraper_func, username)
+                progress.stop()
+            if profile:
+                profiles.append(profile)
+                successful += 1
+                follower_count = profile.get('follower_count', 0) or profile.get('subscribers', 0) or 0
+                console.print(f"  [green]✓[/green] @{escape(username)}  [dim]{follower_count:,} followers[/dim]")
+            else:
+                console.print(f"  [red]✗[/red] [dim]@{escape(username)} — {escape(reason)}[/dim]")
+            if stop:
+                console.print("  [yellow]Stopped early. Leads scraped so far are kept.[/yellow]")
+                break
 
             if i < len(usernames):
                 random_delay(*_get_delay_range((1.5, 4.0)))

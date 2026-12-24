@@ -54,6 +54,8 @@ from app.cli.settings import settings_menu, view_exports  # noqa: E402
 from app.cli.smart import (  # noqa: E402
     smart_scrape_interactive, _lead_json, _run_find, find_leads_interactive,
     lead_from_url_interactive, scraper_health_interactive)
+from app.scrapers.stealth import ProxyUnavailable  # noqa: E402
+from rich.markup import escape  # noqa: E402
 from rich.panel import Panel  # noqa: E402
 from rich.prompt import Prompt  # noqa: E402
 from rich.rule import Rule  # noqa: E402
@@ -70,14 +72,13 @@ def main():
         console.print()
         console.print(Panel(
             f"[bold white]ScrapeScout v{latest} is available.[/bold white]\n"
-            f"[dim]You are running v{__version__}. Please update before continuing.[/dim]\n\n"
+            f"[dim]You are running v{__version__}. You can keep using it and update when it suits you.[/dim]\n\n"
             f"[{ACCENT}]git pull origin main[/{ACCENT}]  [dim]or visit[/dim]  [{ACCENT}]github.com/ayushks1ngh/ScrapeScout[/{ACCENT}]",
             border_style=ACCENT,
-            title="[bold white]Update Required[/bold white]",
+            title="[bold white]Update available[/bold white]",
             padding=(1, 3),
         ))
         console.print()
-        sys.exit(1)
 
     while True:
         show_menu()
@@ -145,11 +146,19 @@ def main():
             console.print("\n[yellow]No more input, exiting.[/yellow]")
             break
         except Exception as e:
-            console.print(f"\n[red]✗ Error: {e}[/red]")
+            console.print(f"\n[red]✗ Error: {escape(str(e))}[/red]")
 
 
 def cli():
     """Entry point: `scrapescout`, `python scrapescout.py`."""
+    try:
+        _run()
+    except ProxyUnavailable as exc:
+        print(exc, file=sys.stderr)
+        sys.exit(1)
+
+
+def _run():
     if _args and _args[0].lower() == 'lead':
         if len(_args) < 2:
             print("Usage: python scrapescout.py lead <url>")

@@ -5,7 +5,7 @@ from typing import Dict, Optional
 
 import requests
 
-from app.scrapers.stealth import get_requests_proxies, random_user_agent
+from app.scrapers.stealth import ProxyUnavailable, get_requests_proxies, random_user_agent
 from app.scrapers.utils import extract_email
 
 logger = logging.getLogger(__name__)
@@ -26,15 +26,9 @@ query Channel($login: String!) {
 
 
 def _post(payload: dict, headers: dict) -> requests.Response:
-    """POST through the configured proxy, falling back to a direct call if it fails."""
-    proxies = get_requests_proxies()
-    try:
-        return requests.post(GQL_URL, headers=headers, json=payload, timeout=20, proxies=proxies)
-    except (requests.exceptions.ProxyError, requests.exceptions.ConnectionError) as exc:
-        if not proxies:
-            raise
-        logger.warning("Proxy failed for Twitch, retrying direct: %s", exc)
-        return requests.post(GQL_URL, headers=headers, json=payload, timeout=20)
+    """POST through the configured proxy. A failing proxy is an error, never a direct call."""
+    return requests.post(GQL_URL, headers=headers, json=payload, timeout=20,
+                         proxies=get_requests_proxies())
 
 
 def scrape_profile(username: str) -> Optional[Dict]:
@@ -58,6 +52,8 @@ def scrape_profile(username: str) -> Optional[Dict]:
             logger.error("Twitch user %s not found", username)
             return None
         return _format_profile(user, username)
+    except ProxyUnavailable:
+        raise
     except requests.exceptions.Timeout:
         logger.error("Timeout fetching Twitch profile %s", username)
     except requests.exceptions.RequestException as exc:

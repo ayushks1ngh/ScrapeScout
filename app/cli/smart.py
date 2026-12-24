@@ -81,9 +81,16 @@ def _run_find(query: str, limit: int, confirm: bool = True):
     leads, st = out['leads'], out['stats']
     console.print(f"[dim]{st['discovered']} found · {st['scraped']} scraped · {st['filtered_out']} outside "
                   f"follower range · {st['merged']} duplicates merged · {st['failed']} failed[/dim]")
+    problems = out['search_problems']
+    for platform, why in problems.items():
+        console.print(f"[yellow]! {platform}: {escape(why)}[/yellow]")
     if not leads:
-        console.print("[yellow]No leads. The search engine may be blocking requests; try again later "
-                      "or loosen the query.[/yellow]")
+        if problems:
+            console.print("[yellow]No leads, because the search did not work. Try again later.[/yellow]")
+        elif not st['discovered']:
+            console.print("[yellow]The search worked but found no profiles. Try a looser query.[/yellow]")
+        else:
+            console.print("[yellow]Profiles were found, but none could be scraped within your limits.[/yellow]")
         return None
     table = Table(box=None, padding=(0, 2), pad_edge=False)
     for col in ("Score", "Platforms", "Name", "Followers", "Email"):
