@@ -12,9 +12,9 @@ import dns.resolver
 logger = logging.getLogger(__name__)
 
 # Starting confidence by where an address was found.
-SOURCE_SCORES = {'profile': 90, 'bio': 90, 'hunter.io': 80, 'website': 70, 'smtp_guess': 70,
+SOURCE_SCORES = {'profile': 90, 'bio': 90, 'link_page': 90, 'hunter.io': 80, 'website': 70, 'smtp_guess': 70,
                  'bio_link': 65, 'contact_page': 60, 'pattern': 40}
-PUBLISHED_BY_PERSON = ('profile', 'bio')   # the person put it on their own profile
+PUBLISHED_BY_PERSON = ('profile', 'bio', 'link_page')   # the person put it there themselves
 GUESSED = ('pattern', 'smtp_guess')        # built from a name, never seen anywhere
 _HELO = 'scrapescout-verify.local'
 _NO_MAILBOX = re.compile(

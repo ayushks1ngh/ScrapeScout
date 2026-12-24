@@ -16,8 +16,8 @@ from app.quality.merge import dedupe
 logger = logging.getLogger(__name__)
 
 CSV_FIELDS = ['quality_score', 'score_explain', 'platform', 'platforms', 'username', 'full_name', 'email',
-              'email_status', 'email_status_reason', 'email_source', 'email_checked_at', 'email_verified',
-              'possible_emails', 'phone', 'follower_count', 'total_reach', 'website', 'bio', 'profile_url',
+              'email_status', 'email_status_reason', 'email_source', 'email_url', 'email_checked_at', 'email_verified',
+              'possible_emails', 'phone', 'phone_source', 'phone_url', 'follower_count', 'total_reach', 'website', 'bio', 'profile_url',
               'followers_unknown', 'lead_score', 'possible_duplicate_of']
 
 

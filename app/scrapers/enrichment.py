@@ -1,6 +1,6 @@
 """Lead enrichment: find and check an email and phone for a scraped profile.
 
-Order of evidence: bio text, the lead's own website, a company domain inferred from the
+Order of evidence: bio text, the lead's link-in-bio page, the lead's own website, a company domain inferred from the
 headline, the naming convention on that domain, links in the bio and (optionally) Hunter.io.
 Every candidate is scored and SMTP-checked. An address the person published wins over one found
 elsewhere, and a guessed address is only used when the mail server confirms it.
@@ -9,15 +9,17 @@ elsewhere, and a guessed address is only used when the mail server confirms it.
 import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 import httpx
 
 from app.scrapers import contacts, emailguess
 from app.scrapers.ai import ai_enabled, ai_enrich_website
 from app.scrapers.fetch import fetch
+from app.scrapers.linktree import PLATFORMS as LINK_PAGE_PLATFORMS
+from app.scrapers.linktree import is_link_page, scrape_link_page
 from app.scrapers.stealth import ProxyUnavailable, random_delay
-from app.scrapers.utils import as_bool, as_int
+from app.scrapers.utils import as_bool, as_int, on_host, own_website
 
 logger = logging.getLogger(__name__)
 
@@ -43,25 +45,34 @@ class LeadEnricher:
         name = lead_data.get('full_name')
         website = lead_data.get('website') or ''
         candidates: List[Tuple[str, str]] = []  # (email, source)
+        seen_on: Dict[str, str] = {}             # email -> the page it was read from
+        profile_url = lead_data.get('profile_url') or ''
 
-        def absorb(info: Dict, source: str) -> None:
-            if info.get('email'):
+        def absorb(info: Dict, source: str, page: str = '') -> None:
+            if info.get('email') and self._is_valid_email(info['email']):
                 candidates.append((info['email'], source))
+                seen_on.setdefault(info['email'].lower(), info.get('email_url') or page)
             if info.get('phone') and not lead.get('phone'):
                 lead['phone'], lead['phone_source'] = info['phone'], source
+                lead['phone_url'] = info.get('phone_url') or page
 
         if lead_data.get('email') and self._is_valid_email(lead_data['email']):
             candidates.append((lead_data['email'], 'profile'))
+            seen_on[lead_data['email'].lower()] = profile_url
 
         bio = lead_data.get('bio') or ''
         found = self._extract_from_text(bio)
         if found['email']:
             candidates.append((found['email'], 'bio'))
+            seen_on.setdefault(found['email'].lower(), profile_url)
         if found['phone']:
-            lead['phone'], lead['phone_source'] = found['phone'], 'bio'
+            lead['phone'], lead['phone_source'], lead['phone_url'] = found['phone'], 'bio', profile_url
+
+        opened = self._open_link_pages(lead, absorb)
+        website = lead.get('website') or ''
 
         site_emails: List[str] = []
-        site_ok = bool(website) and not any(d in website.lower() for d in UNHELPFUL_SITES)
+        site_ok = bool(website) and not on_host(website, UNHELPFUL_SITES)
         if site_ok:
             info = self._deep_scrape_website(website)
             site_emails = info.get('all_emails', [])
@@ -96,15 +107,16 @@ class LeadEnricher:
             if hunted:
                 candidates.append((hunted, 'hunter.io'))
 
-        for link in self._extract_bio_links(bio)[:3]:
-            absorb(self._scrape_link_page(link), 'bio_link')
+        for link in [l for l in self._extract_bio_links(bio) if l not in opened][:3]:
+            absorb(self._scrape_link_page(link), 'bio_link', link)
 
         best = self._best_candidate(candidates, len(site_emails))
         if best:
             lead.update(email=best['email'], email_score=best['score'],
                         email_source=best['source'], email_verified=best['verified'],
                         email_status=best['status'], email_status_reason=best['reason'],
-                        email_checked_at=best['checked_at'])
+                        email_checked_at=best['checked_at'],
+                        email_url=seen_on.get(best['email'].lower(), ''))
         elif name and work_site:
             guesses = [email for email, source in candidates if source in emailguess.GUESSED]
             guesses += self._generate_email_candidates(name, work_site)
@@ -143,6 +155,25 @@ class LeadEnricher:
                 best = scored
         return best
 
+    def _open_link_pages(self, lead: Dict, absorb: Callable) -> List[str]:
+        """Read the person's own link-in-bio page: it often holds the only email and the real website."""
+        listed = [l.get('url') if isinstance(l, dict) else l for l in lead.get('links') or []]
+        bio_links = self._extract_bio_links(lead.get('bio') or '')
+        pages = [u for u in dict.fromkeys([lead.get('website'), *listed, *bio_links]) if u and is_link_page(u)][:2]
+        if lead.get('platform') in LINK_PAGE_PLATFORMS:
+            return []                                      # this lead already is such a page
+        for url in pages:
+            page = scrape_link_page(url)
+            if not page:
+                continue
+            absorb(page, 'link_page', page['profile_url'])
+            if page.get('website') and not own_website([lead.get('website') or '']):
+                lead['website'] = page['website']
+            known = {l.get('url') if isinstance(l, dict) else l for l in lead.get('links') or []}
+            lead['links'] = (lead.get('links') or []) + [l['url'] for l in page['links'] if l['url'] not in known]
+            lead['socials'] = {**page['socials'], **(lead.get('socials') or {})}
+        return pages
+
     def _fetch_page(self, url: str) -> Optional[str]:
         try:
             res = fetch(url, timeout=15, public_only=True)  # the link came from a stranger's profile
@@ -168,8 +199,11 @@ class LeadEnricher:
                 continue
             emails = contacts.find_emails(html)
             everything.extend(emails)
-            out['email'] = out['email'] or (emails[0] if emails else None)
-            out['phone'] = out['phone'] or contacts.find_phone(html)
+            page_url, phone = (base + suffix if suffix else website), contacts.find_phone(html)
+            if emails and not out['email']:
+                out['email'], out['email_url'] = emails[0], page_url
+            if phone and not out['phone']:
+                out['phone'], out['phone_url'] = phone, page_url
             if out['email'] and out['phone']:
                 break
             random_delay(0.3, 0.8)
