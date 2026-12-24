@@ -19,21 +19,21 @@ Lead generation for appointment setters and outbound sales, built around scraper
 - **Evidence for every contact**: each email and phone comes with the page it was found on, and emails carry a checked status.
 - **Health reporting**: `scrapescout check` tests every platform from your connection; see which scrapers healed and which tier served each lead.
 
-![ScrapeScout CLI](screenshot.png)
+![ScrapeScout CLI](https://raw.githubusercontent.com/ayushks1ngh/ScrapeScout/main/docs/screenshot.svg)
 
 ## Install
 
-From PyPI-style packaging (works from a checkout today):
+Needs Python 3.10 or newer.
 
 ```
-pip install .                 # core
-pip install ".[browser]"      # + real-browser fetch tiers for Cloudflare-style blocks
-pip install ".[ai]"           # + LLM extraction fallback
+pip install git+https://github.com/ayushks1ngh/ScrapeScout
 scrapescout                  # interactive menu
-scrapescout find "yoga studio owners in Austin with 5k+ followers on instagram"
+scrapescout find "dentists in Pune"
 scrapescout lead https://example.com/about
 scrapescout check            # which platforms work from your connection
 ```
+
+Optional extras, from a checkout: `pip install ".[browser]"` adds real-browser fetching, `pip install ".[ai]"` adds the LLM fallback.
 
 Or run from source:
 
@@ -51,15 +51,15 @@ Local businesses (OpenStreetMap), GitHub and Twitch need no setup. For Instagram
 scrapescout search-server start
 ```
 
-No API keys or paid services are needed. Details: [docs/USAGE.md](docs/USAGE.md).
+No API keys or paid services are needed. Details: [docs/USAGE.md](https://github.com/ayushks1ngh/ScrapeScout/blob/main/docs/USAGE.md).
 
 ## Usage
 
 ```bash
-python scrapescout.py
-python scrapescout.py --verbose   # enable debug logging
-python scrapescout.py --version
-python scrapescout.py --help
+scrapescout
+scrapescout --verbose   # enable debug logging
+scrapescout --version
+scrapescout --help
 ```
 
 Interactive CLI for scraping profiles, enriching leads with contact info, and exporting to CSV.
@@ -149,11 +149,11 @@ No paid API required. Optional Hunter.io support for additional coverage.
 
 ## Acknowledgements
 
-ScrapeScout (previously OpenScrapper) began as a fork of [kiryano/Scout](https://github.com/kiryano/Scout) (MIT) and has since been substantially reworked and extended. The original copyright notice is kept in `LICENSE`, as the license requires. It also builds on [Scrapling](https://github.com/D4Vinci/Scrapling) for fetching and anti-bot handling and, optionally, [ScrapeGraphAI](https://github.com/ScrapeGraphAI/Scrapegraph-ai) for LLM extraction. See [`docs/CREDITS.md`](docs/CREDITS.md).
+ScrapeScout (previously OpenScrapper) began as a fork of [kiryano/Scout](https://github.com/kiryano/Scout) (MIT) and has since been substantially reworked and extended. The original copyright notice is kept in `LICENSE`, as the license requires. It also builds on [Scrapling](https://github.com/D4Vinci/Scrapling) for fetching and anti-bot handling and, optionally, [ScrapeGraphAI](https://github.com/ScrapeGraphAI/Scrapegraph-ai) for LLM extraction. See [`docs/CREDITS.md`](https://github.com/ayushks1ngh/ScrapeScout/blob/main/docs/CREDITS.md).
 
 ## Docs
 
-[Usage guide](docs/USAGE.md). Roadmap, architecture and decision log live in [`docs/`](docs/README.md).
+[Usage guide](https://github.com/ayushks1ngh/ScrapeScout/blob/main/docs/USAGE.md). Roadmap, architecture and decision log live in [`docs/`](https://github.com/ayushks1ngh/ScrapeScout/blob/main/docs/README.md).
 
 ## License
 
