@@ -75,8 +75,23 @@ def _learn(platform: str, html: str, lead: Dict[str, Any], cache: Cache):
 def heal(platform: str, url: str, html: str,
          primary: Optional[Callable[[str], Optional[Dict[str, Any]]]] = None,
          llm: Optional[Callable[[str], Optional[Dict[str, Any]]]] = default_llm,
-         cache: Optional[Cache] = None) -> HealResult:
+         cache: Optional[Cache] = None, account: Optional[str] = None,
+         accept: Callable[[Optional[Dict[str, Any]]], bool] = is_valid) -> HealResult:
+    """`account` is who the page should be about; the fallback tiers must show that it is.
+    `accept` decides whether a tier's lead is good enough to stop at."""
     cache = cache or get_cache()
+    own_page = account is None or generic.is_about(html, account)
+
+    def usable(lead: Optional[Dict[str, Any]]) -> bool:
+        if not accept(lead):
+            return False
+        named = (lead.get('username') or '').lower()
+        if account and not own_page and named != account.lstrip('@').lower():
+            return False
+        if account and not named:
+            lead['username'] = account.lstrip('@')
+        return True
+
     result: Optional[HealResult] = None
 
     if primary:
@@ -87,7 +102,7 @@ def heal(platform: str, url: str, html: str,
         except Exception as e:
             logger.debug(f"{platform} primary parser raised {e!r}")
             lead = None
-        if is_valid(lead):
+        if accept(lead):
             # keep the platform's own dict: it carries extra fields (is_verified, following_count...)
             result = HealResult(raw, 'primary')
         else:
@@ -95,12 +110,12 @@ def heal(platform: str, url: str, html: str,
 
     if result is None:
         lead = generic.extract(html, platform, url)
-        if is_valid(lead):
+        if usable(lead):
             result = HealResult(lead, 'generic')
 
     if result is None:
         lead = _learned(platform, html, url, cache)
-        if is_valid(lead):
+        if usable(lead):
             result = HealResult(lead, 'learned')
 
     if result is None and llm:
@@ -109,14 +124,15 @@ def heal(platform: str, url: str, html: str,
         except Exception as e:
             logger.debug(f"{platform} llm tier raised {e!r}")
             lead = None
-        if is_valid(lead):
+        if usable(lead):
             lead['profile_url'] = lead['profile_url'] or url
             _learn(platform, html, lead, cache)
             result = HealResult(lead, 'llm')
 
     if result is None:
         result = HealResult(None, 'none')
-        logger.warning("%s: the page loaded but no profile could be read from it", platform)
+        logger.warning("%s: the page loaded but shows no public profile%s (missing account, login needed, "
+                       "or a new page layout)", platform, f" for {account}" if account else "")
     cache.record_run(platform, result.tier, result.lead is not None)
     if result.healed:
         logger.info(f"{platform}: healed via {result.tier} tier")

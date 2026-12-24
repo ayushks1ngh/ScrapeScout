@@ -27,3 +27,22 @@ def test_stan_requires_something():
 
 def test_unknown_platform():
     assert lt._scrape_profile('a', 'nope') is None
+
+
+def test_links_stored_next_to_the_account():
+    data = {'props': {'pageProps': {'account': {'pageTitle': 'Jo', 'description': None, 'socialLinks': []},
+            'links': [{'title': 'Shop', 'url': 'https://jo.dev'}, {'title': 'No url', 'url': None}],
+            'socialLinks': [{'type': 'INSTAGRAM', 'url': 'https://instagram.com/jo'},
+                            {'type': 'EMAIL_ADDRESS', 'url': 'mailto:jo@x.io'}]}}}
+    p = lt._parse_linktree(f'<script id="__NEXT_DATA__" type="application/json">{json.dumps(data)}</script>', 'jo')
+    assert [l['title'] for l in p['links']] == ['Shop', 'Instagram', 'Email Address']
+    assert (p['bio'], p['email'], p['website'], p['socials']) == ('', 'jo@x.io', 'https://jo.dev', {'instagram': 'jo'})
+
+
+def test_stan_text_keeps_quotes_and_accents():
+    p = lt._parse_stan('"name":"Jo \\"Café\\" \\u00c9" "description":"é ok" ', 'jo')
+    assert p['full_name'] == 'Jo "Café" É' and p['bio'] == 'é ok'
+
+
+def test_a_site_whose_name_contains_a_platform_name_is_a_website():
+    assert lt._extract_website([{'url': 'https://x.com/a'}, {'url': 'https://netflix.com/a'}]) == 'https://netflix.com/a'

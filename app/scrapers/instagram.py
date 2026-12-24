@@ -1,43 +1,27 @@
-"""Instagram profiles from the public profile page (no login, mobile user agents)."""
+"""Instagram profiles from the public profile page (no login)."""
 
 import logging
-import random
 import re
 import time
-from typing import Dict, Iterable, Optional
+from typing import Dict, List, Optional
 
 import requests
 
 from app.healing.engine import heal
+from app.healing.generic import meta_tags
+from app.scrapers.embedded import account_record
 from app.scrapers.fetch import fetch
-from app.scrapers.utils import extract_email, extract_phone, parse_abbreviated_number
+from app.scrapers.utils import extract_email, extract_phone, own_website, parse_abbreviated_number, with_scheme
 
 logger = logging.getLogger(__name__)
-
-MOBILE_USER_AGENTS = [
-    'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
-    'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1',
-    'Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
-    'Mozilla/5.0 (Linux; Android 12; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
-]
 
 RATE_LIMIT_MSG = "Rate limited by Instagram (429). Wait a few minutes before scraping again."
 _NOT_FOUND_SIGNALS = ("Page Not Found", "Sorry, this page isn", "The link you followed may be broken",
                       "Profile isn\\'t available", "profile may have been removed", '"HttpErrorPage"')
 
-# Each field lists patterns in priority order; the first that matches wins.
-_FOLLOWERS = [r'"follower_count":(\d+)', r'"edge_followed_by":\{"count":(\d+)\}',
-              r'"userInteractionCount":"?(\d+)"?.*?[Ff]ollow', r'followers["\s:]+(\d+)']
-_FOLLOWING = [r'"following_count":(\d+)', r'"edge_follow":\{"count":(\d+)\}']
-_POSTS = [r'"media_count":(\d+)', r'"edge_owner_to_timeline_media":\{"count":(\d+)\}']
-_BIO = [r'"biography":"([^"]*)"', r'"bio":"([^"]*)"', r'"description":"([^"]*)"']
-_WEBSITE = [r'"external_url":"([^"]+)"', r'"website":"([^"]+)"', r'"url":"(https?://[^"]+)"']
-_VERIFIED = [r'"is_verified":(true|false)', r'"verified":(true|false)']
-# "1.2M Followers, 300 Following, 45 Posts" as shown in meta tags / page text
-_COUNTS_LINE = [
-    r'content="([\d.,]+[KMB]?)\s*Followers?,\s*([\d.,]+[KMB]?)\s*Following,\s*([\d.,]+[KMB]?)\s*Posts?',
-    r'([\d.,]+[KMB]?)\s*Followers?\s*[,·]\s*([\d.,]+[KMB]?)\s*Following\s*[,·]\s*([\d.,]+[KMB]?)\s*Posts?',
-]
+# "1.2M Followers, 300 Following, 45 Posts" as shown in the meta description
+_COUNTS_LINE = re.compile(r'([\d.,]+[KMB]?)\s*Followers?\s*[,·]\s*([\d.,]+[KMB]?)\s*Following\s*[,·]\s*'
+                          r'([\d.,]+[KMB]?)\s*Posts?', re.IGNORECASE)
 
 
 def _is_page_not_found(html: str) -> bool:
@@ -56,9 +40,8 @@ def scrape_profile_no_login(username: str, max_retries: int = 3) -> Optional[Dic
 
     for attempt in range(1, max_retries + 1):
         last = attempt == max_retries
-        headers = {'User-Agent': random.choice(MOBILE_USER_AGENTS),
-                   'Accept': 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
-                   'Accept-Language': 'en-US,en;q=0.9'}
+        # no made-up phone identity: Instagram leaves the profile's links out of its mobile page
+        headers = {'Accept-Language': 'en-US,en;q=0.9'}
         try:
             resp = fetch(url, headers=headers, timeout=20)
             if resp is None:
@@ -76,11 +59,9 @@ def scrape_profile_no_login(username: str, max_retries: int = 3) -> Optional[Dic
                 logger.error("Instagram asked for a login instead of showing @%s", username)
                 return None
             else:
-                lead = heal('instagram', url, resp.text,
+                # asking again would return the same page, so there is no retry here
+                return heal('instagram', url, resp.text, account=username,
                             primary=lambda html: _extract_profile_from_html(html, username)).lead
-                if lead:
-                    return lead
-                logger.debug("Extraction failed for @%s (attempt %s/%s)", username, attempt, max_retries)
         except RuntimeError:
             raise
         except requests.exceptions.Timeout:
@@ -94,75 +75,60 @@ def scrape_profile_no_login(username: str, max_retries: int = 3) -> Optional[Dic
     return None
 
 
-def _search(patterns: Iterable[str], html: str, flags: int = 0):
-    """Return the first regex match among patterns, or None."""
-    for pat in patterns:
-        m = re.search(pat, html, flags)
-        if m:
-            return m
+def _count(record: Dict, *keys: str) -> Optional[int]:
+    """A count stored as a number or as {"count": n}. None when the page does not say."""
+    for key in keys:
+        value = record.get(key)
+        value = value.get('count') if isinstance(value, dict) else value
+        if isinstance(value, int) and not isinstance(value, bool):
+            return value
     return None
 
 
-def _decode(raw: str, unwrap_slashes: bool = False) -> str:
-    """Resolve JSON-style escapes (\\uXXXX, \\/) in a captured string."""
-    text = raw.replace('\\/', '/') if unwrap_slashes else raw
-    try:
-        return text.encode('utf-8').decode('unicode_escape').encode('utf-16', 'surrogatepass').decode('utf-16')
-    except (UnicodeDecodeError, UnicodeEncodeError):
-        return text if unwrap_slashes else text.replace('\\u', '')
-
-
-def _flag(name: str, html: str) -> Optional[bool]:
-    m = re.search(rf'"{name}":(true|false)', html)
-    return m.group(1) == 'true' if m else None
+def _links(record: Dict) -> List[str]:
+    urls = [record.get('external_url')] + [l.get('url') for l in record.get('bio_links') or [] if isinstance(l, dict)]
+    urls = [with_scheme(u) for u in urls if isinstance(u, str)]
+    return list(dict.fromkeys(u for u in urls if u.startswith('http')))
 
 
 def _extract_profile_from_html(html: str, username: str) -> Optional[Dict]:
-    handle = username
-    for pat in (r'"username":"([^"]+)"', r'"owner":\{"username":"([^"]+)"',
-                r'instagram\.com/([a-zA-Z0-9_.]+)/"\s*>'):
-        m = re.search(pat, html)
-        if m and m.group(1).lower() == username.lower():
-            handle = m.group(1)
-            break
-
-    m = _search([r'"full_name":"([^"]*)"', r'"name":"([^"]*)"',
-                 r'<title>([^(<]+)\s*\(@' + re.escape(username) + r'\)'], html, re.IGNORECASE)
-    full_name = m.group(1).strip() if m else ''
-
-    m = _search(_BIO, html)
-    bio = _decode(m.group(1)) if m else ''
-    m = _search(_WEBSITE, html)
-    website = _decode(m.group(1), unwrap_slashes=True) if m else ''
-
-    def number(patterns) -> Optional[int]:
-        m = _search(patterns, html)
-        return int(m.group(1)) if m else None
-
-    followers, following, posts = number(_FOLLOWERS), number(_FOLLOWING), number(_POSTS)
-    counts = _search(_COUNTS_LINE, html, re.IGNORECASE)
-    if counts:
-        followers = followers if followers is not None else parse_abbreviated_number(counts.group(1))
-        following = following if following is not None else parse_abbreviated_number(counts.group(2))
-        posts = posts if posts is not None else parse_abbreviated_number(counts.group(3))
-
-    if not followers:
+    """The profile of `username` only: nobody else's numbers, even when the page has them."""
+    record = account_record(html, username, having=['follower_count', 'edge_followed_by']) or {}
+    meta = meta_tags(html)
+    tag = f'(@{username.lower()})'
+    title, description = meta.get('og:title', ''), meta.get('og:description', '')
+    own_meta = tag in title.lower() or tag in description.lower()
+    if not record and not own_meta:
         return None
 
-    verified = _search(_VERIFIED, html)
+    counts = _COUNTS_LINE.search(description) if own_meta else None
+    shown = [parse_abbreviated_number(n) for n in counts.groups()] if counts else [None, None, None]
+    followers = _count(record, 'follower_count', 'edge_followed_by')
+    following = _count(record, 'following_count', 'edge_follow')
+    posts = _count(record, 'media_count', 'all_media_count', 'edge_owner_to_timeline_media')
+    followers = shown[0] if followers is None else followers
+    if followers is None:
+        return None
+
+    name = record.get('full_name')
+    if name is None and own_meta:
+        name = title[:title.lower().find(tag)] if tag in title.lower() else ''
+    bio = record.get('biography') or ''
+    links = _links(record)
     return {
         'platform': 'instagram',
-        'username': handle,
-        'full_name': full_name,
+        'username': record.get('username') or username,
+        'full_name': (name or '').strip(),
         'bio': bio,
         'follower_count': followers,
-        'following_count': following or 0,
-        'post_count': posts or 0,
-        'is_verified': bool(verified and verified.group(1) == 'true'),
-        'is_private': bool(_flag('is_private', html)),
-        'is_business': bool(_flag('is_business_account', html)),
-        'website': website,
-        'email': extract_email(bio),
-        'phone': extract_phone(bio),
+        'following_count': (shown[1] if following is None else following) or 0,
+        'post_count': (shown[2] if posts is None else posts) or 0,
+        'is_verified': bool(record.get('is_verified')),
+        'is_private': bool(record.get('is_private')),
+        'is_business': bool(record.get('is_business_account') or record.get('is_business')),
+        'website': own_website(links) or (links[0] if links else ''),   # often a link-in-bio page
+        'links': links,
+        'email': record.get('business_email') or record.get('public_email') or extract_email(bio),
+        'phone': record.get('business_phone_number') or extract_phone(bio),
         'profile_url': f'https://www.instagram.com/{username}/',
     }

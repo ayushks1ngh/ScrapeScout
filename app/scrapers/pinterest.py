@@ -1,23 +1,21 @@
-"""Pinterest profiles, read from embedded page JSON with regex fallbacks."""
+"""Pinterest profiles, read from the account's record in the page JSON."""
 
-import json
 import logging
-import re
 from typing import Dict, Optional
 
 import requests
 
 from app.healing.engine import heal
+from app.scrapers.embedded import account_record
 from app.scrapers.fetch import get as fetch_get
 from app.scrapers.stealth import random_user_agent
 from app.scrapers.utils import extract_email
 
 logger = logging.getLogger(__name__)
 
-_PWS_RE = re.compile(r'<script[^>]*id="__PWS_DATA__"[^>]*>(.*?)</script>', re.DOTALL)
 _MISSING_MARKERS = ('User not found', "This page isn't available")
 
-# lead field -> (json key, regex used when the structured blob has nothing)
+# lead field -> key in the page's own record of the account
 _TEXT_KEYS = {'full_name': 'full_name', 'bio': 'about', 'website': 'website_url'}
 _INT_KEYS = {'follower_count': 'follower_count', 'following_count': 'following_count',
              'pin_count': 'pin_count', 'board_count': 'board_count'}
@@ -45,73 +43,21 @@ def scrape_profile(username: str) -> Optional[Dict]:
     if any(marker in resp.text for marker in _MISSING_MARKERS):
         logger.error("Pinterest user %s not found", username)
         return None
-    return heal('pinterest', url, resp.text,
+    return heal('pinterest', url, resp.text, account=username,
                 primary=lambda html: _extract_profile_data(html, username)).lead
 
 
-def _unescape(text: str) -> str:
-    try:
-        return text.encode('utf-8').decode('unicode_escape')
-    except (UnicodeDecodeError, UnicodeEncodeError):
-        return text
-
-
-def _find_user(node, username: str, depth: int = 0) -> Optional[dict]:
-    """Walk nested JSON for the user object that matches username."""
-    if depth > 15:
-        return None
-    if isinstance(node, dict):
-        if str(node.get('username', '')).lower() == username.lower() and 'follower_count' in node:
-            return node
-        children = node.values()
-    elif isinstance(node, list):
-        children = node
-    else:
-        return None
-    for child in children:
-        found = _find_user(child, username, depth + 1)
-        if found:
-            return found
-    return None
-
-
-def _from_blob(html: str, username: str) -> dict:
-    m = _PWS_RE.search(html)
-    if not m:
-        return {}
-    try:
-        return _find_user(json.loads(m.group(1)), username) or {}
-    except json.JSONDecodeError:
-        return {}
-
-
-def _regex_value(html: str, key: str, numeric: bool):
-    pattern = rf'"{key}":(\d+)' if numeric else rf'"{key}":"([^"]*)"'
-    m = re.search(pattern, html)
-    if not m:
-        return None
-    if numeric:
-        return int(m.group(1))
-    return m.group(1).replace('\\/', '/') if key == 'website_url' else _unescape(m.group(1))
-
-
 def _extract_profile_data(html: str, username: str) -> Optional[Dict]:
-    blob = _from_blob(html, username)
-    out: dict = {}
-    for field, key in {**_TEXT_KEYS, **_INT_KEYS}.items():
-        numeric = field in _INT_KEYS
-        value = blob.get(key)
-        if value in (None, ''):
-            value = _regex_value(html, key, numeric)
-        out[field] = value if value is not None else (0 if numeric else '')
-
-    if not out['full_name'] and not out['follower_count']:
+    record = account_record(html, username, having=['follower_count'])
+    if not record:
         return None
+    out: dict = {field: record.get(key) or '' for field, key in _TEXT_KEYS.items()}
+    out.update({field: record.get(key) or 0 for field, key in _INT_KEYS.items()})
     return {
         'platform': 'pinterest',
         'username': username,
         **out,
         'email': extract_email(out['bio']),
-        'verified': '"is_verified_merchant":true' in html,
+        'verified': bool(record.get('is_verified_merchant')),
         'profile_url': f'https://pinterest.com/{username}/',
     }

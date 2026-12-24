@@ -8,24 +8,15 @@ from urllib.parse import unquote
 import requests
 
 from app.healing.engine import heal
+from app.scrapers.embedded import assigned_json, objects, strings
 from app.scrapers.fetch import get as fetch_get
 from app.scrapers.stealth import random_user_agent
-from app.scrapers.utils import extract_email, parse_abbreviated_number
+from app.scrapers.utils import extract_email, on_host, own_website, parse_abbreviated_number
 
 logger = logging.getLogger(__name__)
 
-_NAME_RE = re.compile(r'"channelMetadataRenderer":\{"title":"([^"]+)"')
-_DESC_RE = re.compile(r'"description":"([^"]*)"')
-_SUBS_RES = [
-    re.compile(r'"subscriberCountText":\{"simpleText":"([\d.,]+[KMB]?) subscribers?"', re.I),
-    re.compile(r'"subscriberCountText":\{"accessibility":\{"accessibilityData":'
-               r'\{"label":"([\d.,]+[KMB]?) subscribers?"', re.I),
-]
-_HANDLE_RE = re.compile(r'"canonicalChannelUrl":"https://www\.youtube\.com/@([^"]+)"')
-_ID_RE = re.compile(r'"channelId":"(UC[a-zA-Z0-9_-]{22})"')
-_BIZ_MAIL_RE = re.compile(r'"businessEmailLabel":\{"content":"([^"]+)"')
-_LINK_RE = re.compile(r'"urlEndpoint":\{"url":"(https?://[^"]+)"')
-_INTERNAL_HOSTS = ('youtube.com', 'google.com')
+_SUBSCRIBERS = re.compile(r'([\d.,]+)\s*(K|M|B|thousand|million|billion)?\s+subscribers?\b', re.I)
+_INTERNAL_HOSTS = ('youtube.com', 'google.com', 'youtu.be')
 
 
 def _channel_url(ident: str) -> str:
@@ -50,32 +41,15 @@ def scrape_channel(channel_identifier: str) -> Optional[Dict]:
             logger.error("YouTube channel %s: %s", channel_identifier, level)
             return None
 
-        lead = heal('youtube', url, resp.text,
+        # a YouTube page names one channel, and old handles redirect to the new one
+        account = None if channel_identifier.startswith('UC') else channel_identifier
+        return heal('youtube', url, resp.text, account=account,
                     primary=lambda html: _extract_channel_data(html, channel_identifier)).lead
-        if lead:
-            return lead
-
-        # One more try with a fresh user agent before giving up.
-        headers['User-Agent'] = random_user_agent()
-        retry = fetch_get(url, headers=headers, cookies=cookies, timeout=20)
-        return _extract_channel_data(retry.text, channel_identifier) if retry.status_code == 200 else None
     except requests.exceptions.Timeout:
         logger.error("Timeout fetching YouTube channel %s", channel_identifier)
     except requests.exceptions.RequestException as exc:
         logger.error("Error fetching YouTube channel %s: %s", channel_identifier, exc)
     return None
-
-
-def _first(pattern: 're.Pattern', html: str) -> str:
-    m = pattern.search(html)
-    return m.group(1) if m else ''
-
-
-def _unescape(text: str) -> str:
-    try:
-        return text.encode('utf-8').decode('unicode_escape')
-    except (UnicodeDecodeError, UnicodeEncodeError):
-        return text
 
 
 def _clean_redirect_url(url: str) -> str:
@@ -87,35 +61,51 @@ def _clean_redirect_url(url: str) -> str:
     return url
 
 
-def _external_links(html: str) -> list:
+def _external_links(header) -> list:
+    """Links the channel shows in its own header, not ones from videos or recommended channels."""
     links: list = []
-    for m in _LINK_RE.finditer(html):
-        clean = _clean_redirect_url(m.group(1))  # unwrap first: redirects live on youtube.com
-        if any(host in clean for host in _INTERNAL_HOSTS):
-            continue
-        if clean not in links:
-            links.append(clean)
+    for obj in objects(header):
+        endpoint = obj.get('urlEndpoint')
+        url = _clean_redirect_url(endpoint.get('url') or '') if isinstance(endpoint, dict) else ''
+        if url.startswith('http') and not on_host(url, _INTERNAL_HOSTS) and url not in links:
+            links.append(url)
     return links[:5]
 
 
+def _subscribers(header) -> int:
+    for text in strings(header):
+        m = _SUBSCRIBERS.search(text)
+        if m:
+            return parse_abbreviated_number(m.group(1) + (m.group(2) or '')[:1].replace('t', 'k').replace('T', 'k'))
+    return 0
+
+
 def _extract_channel_data(html: str, identifier: str) -> Optional[Dict]:
-    name = _first(_NAME_RE, html)
+    data = assigned_json(html, 'ytInitialData')
+    if not isinstance(data, dict):
+        return None
+    meta = (data.get('metadata') or {}).get('channelMetadataRenderer') or {}
+    name = meta.get('title')
     if not name:
         return None
 
-    bio = _unescape(_first(_DESC_RE, html))
-    subs_text = next((s for s in (_first(p, html) for p in _SUBS_RES) if s), '')
-    handle = _first(_HANDLE_RE, html) or identifier.lstrip('@')
-    links = _external_links(html)
+    header = data.get('header') or {}
+    bio = (meta.get('description') or '').strip()
+    own_urls = [meta.get('vanityChannelUrl') or '', *(meta.get('ownerUrls') or [])]
+    handle = next((unquote(u.split('/@', 1)[1]) for u in own_urls if '/@' in u), '')
+    channel_id = meta.get('externalId') or ''
+    links = _external_links(header)
+    if not handle and not identifier.startswith('UC'):
+        handle = identifier.lstrip('@')
     return {
         'platform': 'youtube',
-        'username': handle,
+        'username': handle or channel_id,
         'full_name': name,
         'bio': bio,
-        'email': _first(_BIZ_MAIL_RE, html) or extract_email(bio),
-        'follower_count': parse_abbreviated_number(subs_text) if subs_text else 0,
-        'website': links[0] if links else '',
+        'email': extract_email(bio),
+        'follower_count': _subscribers(header),
+        'website': own_website(links),
         'links': links,
-        'channel_id': _first(_ID_RE, html),
-        'profile_url': f'https://www.youtube.com/@{handle}',
+        'channel_id': channel_id,
+        'profile_url': f'https://www.youtube.com/@{handle}' if handle else _channel_url(channel_id),
     }
