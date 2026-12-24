@@ -50,7 +50,8 @@ def check_platform(platform: str, scraper: Optional[Callable[[str], Optional[dic
 
 
 def check_search() -> List[Check]:
-    from app.prospect import engines
+    from app.prospect import engines, places
+    from app.prospect.query import parse_query
     out = []
     for name, engine in engines.configured().items():
         start = time.monotonic()
@@ -60,6 +61,13 @@ def check_search() -> List[Check]:
         except engines.SearchBlocked as exc:
             status, detail = 'failed', str(exc)
         out.append(Check(f'search: {name}', status, detail, time.monotonic() - start))
+    start = time.monotonic()
+    try:
+        found = places.find(parse_query('yoga studios in Austin'), limit=50)
+        status, detail = 'working', f"{len(found)} businesses, {sum(bool(b['website']) for b in found)} with a website"
+    except engines.SearchBlocked as exc:
+        status, detail = 'failed', str(exc)
+    out.append(Check('openstreetmap', status, detail, time.monotonic() - start))
     return out
 
 

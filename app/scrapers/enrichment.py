@@ -7,6 +7,7 @@ elsewhere, and a guessed address is only used when the mail server confirms it.
 """
 
 import logging
+import re
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Callable, Dict, List, Optional, Tuple
@@ -22,6 +23,10 @@ from app.scrapers.stealth import ProxyUnavailable, random_delay
 from app.scrapers.utils import as_bool, as_int, on_host, own_website
 
 logger = logging.getLogger(__name__)
+
+
+def norm(text: str) -> str:
+    return re.sub(r'[\W_]+', '', text.lower())
 
 # Sites that only ever hold the platform's own contact details.
 UNHELPFUL_SITES = ('youtube.com', 'youtu.be', 'instagram.com', 'tiktok.com', 'twitter.com', 'x.com',
@@ -57,7 +62,8 @@ class LeadEnricher:
                 lead['phone_url'] = info.get('phone_url') or page
 
         if lead_data.get('email') and self._is_valid_email(lead_data['email']):
-            candidates.append((lead_data['email'], 'profile'))
+            listed = lead_data.get('email_source') == 'openstreetmap'
+            candidates.append((lead_data['email'], 'openstreetmap' if listed else 'profile'))
             seen_on[lead_data['email'].lower()] = profile_url
 
         bio = lead_data.get('bio') or ''
@@ -77,10 +83,14 @@ class LeadEnricher:
             info = self._deep_scrape_website(website)
             site_emails = info.get('all_emails', [])
             absorb(info, 'website')
+            if info.get('socials'):
+                lead['socials'] = {**info['socials'], **(lead.get('socials') or {})}
 
         company_domain = None
         if not site_ok or not site_emails:
             company_domain = self._find_company_domain(lead_data)
+            if company_domain and not self._names_the_company(company_domain, lead_data):
+                company_domain = None
             if company_domain:
                 lead['company_domain'] = company_domain
                 if not site_ok:
@@ -174,6 +184,17 @@ class LeadEnricher:
             lead['socials'] = {**page['socials'], **(lead.get('socials') or {})}
         return pages
 
+    def _names_the_company(self, domain: str, lead: Dict) -> bool:
+        """acme.com is a guess until its own home page says "Acme": the name may belong to someone else."""
+        from app.healing.generic import meta_tags
+        html = self._fetch_page('https://' + domain) or ''
+        title = re.search(r'<title[^>]*>([^<]+)', html, re.IGNORECASE)
+        meta = meta_tags(html)
+        heard = norm(' '.join([title.group(1) if title else '', meta.get('og:site_name', ''), meta.get('og:title', '')]))
+        slug = norm(domain.split('.')[0])
+        about = norm(lead.get('company') or lead.get('headline') or '')
+        return len(slug) >= 4 and slug in heard and slug in about
+
     def _fetch_page(self, url: str) -> Optional[str]:
         try:
             res = fetch(url, timeout=15, public_only=True)  # the link came from a stranger's profile
@@ -191,12 +212,14 @@ class LeadEnricher:
             website = 'https://' + website
         base = website.rstrip('/')
         out: Dict = {'email': None, 'phone': None, 'all_emails': []}
+        from app.lead.any_url import social_links      # that module needs this one
         everything: List[str] = []
 
         for suffix in SITE_PAGES:
             html = self._fetch_page(base + suffix if suffix else website)
             if not html:
                 continue
+            out['socials'] = {**social_links(html), **out.get('socials', {})}
             emails = contacts.find_emails(html)
             everything.extend(emails)
             page_url, phone = (base + suffix if suffix else website), contacts.find_phone(html)

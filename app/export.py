@@ -36,7 +36,9 @@ def columns(rows: Iterable[Dict[str, Any]]) -> List[str]:
 
 
 def write_csv(path: str, rows: List[Dict[str, Any]], fields: Optional[List[str]] = None) -> str:
-    """Write rows; without `fields`, the header is the union of all columns."""
+    """Write rows, leaving out anyone on the do-not-contact list. Without `fields`, all columns are used."""
+    from app.store import allowed
+    rows = allowed(rows)
     fields = fields or columns(rows)
     with open(Path(path), 'w', newline='', encoding='utf-8') as f:
         w = csv.DictWriter(f, fieldnames=fields)

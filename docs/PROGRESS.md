@@ -2,6 +2,12 @@
 
 Newest first. One entry per work session: what changed, what's next, blockers.
 
+## 2026-12-25
+- `find` works end to end without paid services: OpenStreetMap for local businesses, a private SearXNG server (`search-server start`), GitHub's and Twitch's own search. Tried live for Instagram and YouTube.
+- Stored leads with resume and `--new`; do-not-contact list applied to every export; stored leads expire.
+- A company site guessed from a headline must name the company. Names are cleaned before guessing addresses. A network that blocks port 25 is noticed after two servers.
+- **Next:** measure email accuracy (needs addresses whose owners agreed); TikTok from a network that can reach it; release.
+
 ## 2026-12-24
 - Renamed to ScrapeScout (D-007).
 - Fixed: a core install could not fetch pages; CSV export, `find` with Linktree leads and brackets in a bio could lose a finished batch; exports could contain live spreadsheet formulas; "1.2M" was read as 12; the LinkedIn cookie saved in Settings was never used; `.env` is now owner-only once saved from Settings.

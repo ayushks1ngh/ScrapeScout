@@ -4,6 +4,7 @@ import logging
 import re
 import secrets
 import smtplib
+import unicodedata
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
@@ -12,10 +13,13 @@ import dns.resolver
 logger = logging.getLogger(__name__)
 
 # Starting confidence by where an address was found.
-SOURCE_SCORES = {'profile': 90, 'bio': 90, 'link_page': 90, 'hunter.io': 80, 'website': 70, 'smtp_guess': 70,
+SOURCE_SCORES = {'profile': 90, 'bio': 90, 'link_page': 90, 'openstreetmap': 80, 'hunter.io': 80, 'website': 70, 'smtp_guess': 70,
                  'bio_link': 65, 'contact_page': 60, 'pattern': 40}
 PUBLISHED_BY_PERSON = ('profile', 'bio', 'link_page')   # the person put it there themselves
 GUESSED = ('pattern', 'smtp_guess')        # built from a name, never seen anywhere
+# Mail servers that did not pick up. Most home networks block port 25: after two different servers,
+# stop waiting ten seconds for every address.
+_no_answer: set = set()
 _HELO = 'scrapescout-verify.local'
 _NO_MAILBOX = re.compile(
     r'\b5\.1\.(?:1|10)\b|no such (?:user|recipient|mailbox)|(?:user|recipient|mailbox|address)\S* (?:is )?'
@@ -23,8 +27,17 @@ _NO_MAILBOX = re.compile(
 _POLICY = re.compile(r'\b5\.7\.\d+|spamhaus|blocked|block ?list|blacklist|reputation|policy|denied|banned', re.I)
 
 
+_TITLES = {'dr', 'mr', 'mrs', 'ms', 'miss', 'prof', 'sir', 'phd', 'md', 'mba', 'jr', 'sr', 'ii', 'iii', 'coach'}
+_LETTERS = str.maketrans({'ø': 'o', 'Ø': 'O', 'ß': 'ss', 'ł': 'l', 'Ł': 'L', 'æ': 'ae', 'Æ': 'Ae', 'đ': 'd', 'ı': 'i'})
+_SHARED = {'info', 'hello', 'contact', 'admin', 'support', 'sales', 'office', 'team', 'mail', 'hi', 'press', 'jobs',
+           'careers', 'help', 'billing', 'enquiries', 'inquiries', 'marketing', 'booking', 'bookings', 'reception'}
+
+
 def split_name(full_name: str) -> Optional[tuple]:
-    parts = (full_name or '').lower().strip().split()
+    """(first, last) as they would appear in an address: no titles, taglines, emoji or accents."""
+    name = re.split(r'[|•·,(/]| [-–—] ', full_name or '')[0]
+    plain = unicodedata.normalize('NFKD', name.translate(_LETTERS)).encode('ascii', 'ignore').decode().lower()
+    parts = [p for p in (re.sub(r'[^a-z-]', '', w) for w in plain.split()) if p and p not in _TITLES]
     return (parts[0], parts[-1]) if len(parts) >= 2 else None
 
 
@@ -50,7 +63,7 @@ def apply_pattern(pattern: str, first: str, last: str, domain: str) -> Optional[
 def predict_from_site(full_name: str, domain: str, site_emails: List[str]) -> Optional[str]:
     """Apply the naming convention seen on the company's own addresses to this person."""
     names = split_name(full_name)
-    own = [e for e in site_emails if e.lower().endswith('@' + domain)]
+    own = [e for e in site_emails if e.lower().endswith('@' + domain) and e.lower().split('@')[0] not in _SHARED]
     if not names or not own:
         return None
     pattern = detect_pattern(own[0].lower().split('@')[0])
@@ -105,9 +118,12 @@ def verify_smtp(email: str) -> Dict:
     if not mx_host:
         return verdict('invalid', 'domain does not accept mail')
 
+    if len(_no_answer) >= 2:
+        return verdict('unknown', 'this network seems to block mail checks (port 25)')
     try:
         with smtplib.SMTP(timeout=10) as smtp:
             smtp.connect(mx_host, 25)
+            _no_answer.clear()
             for greeting in (smtp.helo(_HELO), smtp.mail('verify@' + _HELO)):
                 if greeting[0] != 250:
                     return verdict('unknown', f'mail server refused the check: {_reply(greeting)}')
@@ -123,6 +139,8 @@ def verify_smtp(email: str) -> Dict:
                 return verdict('valid', 'mailbox accepted, made-up address refused')
             return verdict('unknown', f'could not rule out a catch-all domain: {_reply(probe)}')
     except (smtplib.SMTPException, OSError) as exc:
+        if isinstance(exc, (TimeoutError, ConnectionRefusedError)) or 'unreachable' in str(exc).lower():
+            _no_answer.add(mx_host)
         logger.debug("SMTP verify failed for %s: %s", email, exc)
         return verdict('unknown', f'could not reach the mail server ({type(exc).__name__})')
 

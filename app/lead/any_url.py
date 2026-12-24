@@ -15,6 +15,7 @@ _TITLE = re.compile(r'<title[^>]*>([^<]+)</title>', re.IGNORECASE)
 _H1 = re.compile(r'<h1[^>]*>(.*?)</h1>', re.IGNORECASE | re.DOTALL)
 _MAILTO = re.compile(r'href=["\']mailto:([^"\'?\s]+)', re.IGNORECASE)
 
+_SITE_BUILDERS = {'wix', 'squarespace', 'wordpress', 'wordpressdotcom', 'shopify', 'godaddy', 'weebly', 'webflow'}
 # scrapers that run the whole extraction ladder themselves
 SELF_HEALING = {'instagram', 'tiktok', 'youtube', 'pinterest'}
 
@@ -40,7 +41,7 @@ def social_links(html: str) -> Dict[str, str]:
     found: Dict[str, str] = {}
     for url in _HREF.findall(html or ''):
         d = detect(url)
-        if d and d.platform not in found:
+        if d and d.platform not in found and d.identifier.lstrip('@').lower() not in _SITE_BUILDERS:
             found[d.platform] = url
     return found
 

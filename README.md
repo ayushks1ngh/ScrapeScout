@@ -13,6 +13,8 @@ Lead generation for appointment setters and outbound sales, built around scraper
 - **Self-healing scrapers**: a tiered engine (primary parser, structured data, learned selectors, optional LLM) that keeps returning correct leads after a layout change and caches the fix.
 - **Natural-language prospecting**: `scrapescout find "yoga studio owners in Austin with 5k+ followers on instagram"` plans the search, discovers candidates, scrapes, enriches and ranks them.
 - **Any-URL leads**: `scrapescout lead <url>` turns any page into a normalized lead, with platform detection and a generic extractor.
+- **Local businesses from the map**: `find "dentists in Pune"` reads OpenStreetMap, visits each website and adds the social profiles it finds.
+- **Picks up where it stopped**: finished leads are kept, `--new` skips people you already exported, and a do-not-contact list applies to every export.
 - **Lead quality layer**: cross-platform identity matching, de-duplication and confidence scoring.
 - **Evidence for every contact**: each email and phone comes with the page it was found on, and emails carry a checked status.
 - **Health reporting**: `scrapescout check` tests every platform from your connection; see which scrapers healed and which tier served each lead.
@@ -42,7 +44,14 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-For `find`, a search key is recommended: DuckDuckGo often blocks scripts. Set `SCRAPESCOUT_BRAVE_KEY` or `SCRAPESCOUT_SEARXNG_URL` (see [docs/USAGE.md](docs/USAGE.md)). GitHub leads need no key.
+### Free search for `find`
+Local businesses (OpenStreetMap), GitHub and Twitch need no setup. For Instagram, TikTok, YouTube and LinkedIn, start your own free search server once (needs Docker):
+
+```
+scrapescout search-server start
+```
+
+No API keys or paid services are needed. Details: [docs/USAGE.md](docs/USAGE.md).
 
 ## Usage
 

@@ -12,7 +12,9 @@ Settings live in a `.env` file (see `.env.example`). A source checkout uses its 
 | Command | What it does |
 |---|---|
 | `scrapescout` | Interactive menu |
-| `scrapescout find "<query>" [--limit N]` | Describe the leads you want; writes a ranked `prospects_*.csv` |
+| `scrapescout find "<query>" [--limit N] [--new]` | Describe the leads you want; writes a ranked `prospects_*.csv` |
+| `scrapescout search-server start\|stop` | Free private web search for `find` (needs Docker) |
+| `scrapescout block\|unblock <who>`, `blocked` | Do-not-contact list |
 | `scrapescout lead <url>` | Normalized lead (JSON) from a profile link or any page |
 | `scrapescout check [--json]` | Reads one well-known public account per platform and tries each search engine, so you can see what works from your connection |
 | `scrapescout --verbose` | Debug logging to the console and the log file |
@@ -27,12 +29,30 @@ Plain English works: `yoga studio owners in Austin with 5k+ followers on instagr
 The plan is shown before the search starts. A `note` there names anything that was understood but can't be checked, such as an age (`under 30`).
 Recognised parts: platforms (`instagram`, `tiktok`, `youtube`, `linkedin`, `github`, `twitch`, `pinterest`, `linktree`, plus `ig`/`yt`), a location after `in`/`near`/`based in`, and follower ranges (`5k+`, `over 2.5k`, `under 50k`, `between 5k and 50k`, `1m+ subscribers`). Everything else is treated as what to search for. With no platform named, Instagram, TikTok and YouTube are searched.
 
-### Where `find` searches
-GitHub leads come from GitHub's own user search and need no setup. The other platforms need a web search:
+### Where `find` searches (all free)
+| Source | Used for | Setup |
+|---|---|---|
+| OpenStreetMap | Local businesses: `dentists in Pune`, `yoga studios in Austin` | none |
+| Your own search server | Instagram, TikTok, YouTube, LinkedIn, Pinterest, Linktree | `scrapescout search-server start` (needs Docker) |
+| GitHub, Twitch | Leads on those platforms, through their own search | none |
+| DuckDuckGo | Used last; it often answers with a robot check, which ScrapeScout reports and does not try to get past | none |
 
-1. **Brave Search API** (`SCRAPESCOUT_BRAVE_KEY`, or Settings > 9): the dependable choice.
-2. **Your own SearXNG server** (`SCRAPESCOUT_SEARXNG_URL`), with `json` listed under `search.formats` in its `settings.yml`.
-3. **DuckDuckGo**: used when nothing else is set or the others fail. It often answers with a robot check, which ScrapeScout reports and does not try to get past.
+The search server is [SearXNG](https://docs.searxng.org/). It runs in Docker, only your computer can reach it, and it starts again with Docker until you run `scrapescout search-server stop`. It passes your searches to public search engines from your own connection, so those may slow you down if you search a lot.
+
+Optional: `SCRAPESCOUT_YOUTUBE_KEY` (YouTube Data API, free daily quota), `SCRAPESCOUT_BRAVE_KEY` (Brave Search, paid beyond its free allowance) or `SCRAPESCOUT_SEARXNG_URL` (a SearXNG server you already run).
+
+Business listings are © OpenStreetMap contributors under the [ODbL](https://www.openstreetmap.org/copyright). Keep the `data_credit` column when you share them.
+
+### Continuing a search
+Finished leads are kept in `leads.db`. If a search stops, run it again: leads from the last 7 days are reused, not scraped again. `--new` leaves out everyone who was in an earlier export. Stored leads are deleted after 90 days (`SCRAPESCOUT_REUSE_DAYS`, `SCRAPESCOUT_KEEP_DAYS`).
+
+### Do not contact
+```
+scrapescout block jane@acme.io        # also: acme.io, @jane, a profile link or a phone number
+scrapescout unblock jane@acme.io
+scrapescout blocked                   # show the list
+```
+Anyone on the list is left out of every CSV, and what was stored about them is deleted. Use it when someone asks you to stop or to delete their data.
 
 ### Reading the CSV
 `email_url` and `phone_url` are the exact pages where the address or number was found, so you can check any lead yourself.
@@ -67,7 +87,7 @@ Each platform scraper tries its own parser first. If the page layout changed, th
 Older `OPENSCRAPPER_*` and `SCOUT_*` names still work, and an existing `~/.openscrapper` folder keeps being used.
 
 ## Files it writes
-`~/.scrapescout/healing.db` (learned selectors, tier stats), `~/.scrapescout/logs/scrapescout.log` (rotating, secrets redacted), `prospects_*.csv` and `*_export_*.csv` in the current directory.
+`~/.scrapescout/healing.db` (learned selectors, tier stats), `leads.db` (stored leads and the do-not-contact list, readable only by you), `places.json` and `map/` (map answers), `searxng/` (search server settings), `~/.scrapescout/logs/scrapescout.log` (rotating, secrets redacted), `prospects_*.csv` and `*_export_*.csv` in the current directory.
 
 ## Limits to know about
 - Discovery uses a search engine's HTML results; it can be rate-limited or blocked.

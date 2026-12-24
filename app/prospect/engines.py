@@ -1,8 +1,9 @@
 """Where candidate profiles come from.
 
+Free and dependable: your own SearXNG server (`scrapescout search-server start`), GitHub's and Twitch's
+own search, and OpenStreetMap for local businesses (places.py). Optional keys: YouTube, Brave Search.
 DuckDuckGo's HTML page needs no setup but often answers scripts with a robot check, which we do not
-try to get around. The dependable sources are ones that offer an API: Brave Search (own key), your
-own SearXNG server, and GitHub's user search for GitHub leads (no key).
+try to get around, so it comes last.
 Each engine returns result URLs or raises SearchBlocked with a reason the user can act on.
 """
 
@@ -25,7 +26,9 @@ SEARCH_URL = 'https://html.duckduckgo.com/html/?q={q}&s={offset}'
 BRAVE_URL = 'https://api.search.brave.com/res/v1/web/search'
 GITHUB_URL = 'https://api.github.com/search/users'
 PAGE_SIZE = 30
+YOUTUBE_URL = 'https://www.googleapis.com/youtube/v3/search'
 TIMEOUT = 15
+USER_AGENT = env('USER_AGENT', 'ScrapeScout/2')   # public APIs ask programs to say who they are
 
 _CHALLENGE = ('anomaly-modal', 'bots use duckduckgo', 'captcha')
 _NO_RESULTS = ('no results', 'no more results')
@@ -133,10 +136,15 @@ def brave(query: str, pages: int = 1) -> List[str]:
     return out
 
 
+def searxng_url() -> str:
+    from app.searchserver import saved_url
+    return (env('SEARXNG_URL').strip() or saved_url()).rstrip('/')
+
+
 def searxng(query: str, pages: int = 1) -> List[str]:
     out: List[str] = []
     for page in range(1, pages + 1):
-        body = _get_json('SearXNG', env('SEARXNG_URL').strip().rstrip('/') + '/search',
+        body = _get_json('SearXNG', searxng_url() + '/search',
                          {403: 'refused: add "json" to search.formats in its settings.yml',
                           429: 'says there were too many searches'},
                          params={'q': query, 'format': 'json', 'pageno': page})
@@ -179,8 +187,32 @@ def _github_once(plan: SearchPlan, limit: int) -> List[str]:
                      {403: 'says there were too many searches; wait a minute',
                       429: 'says there were too many searches; wait a minute', 422: 'could not read this search'},
                      params={'q': github_query(plan), 'per_page': min(max(limit, 1), 100)},
-                     headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'ScrapeScout'})
+                     headers={'Accept': 'application/vnd.github+json', 'User-Agent': USER_AGENT})
     return [i['html_url'] for i in body.get('items') or [] if i.get('html_url')]
+
+
+def youtube(plan: SearchPlan, limit: int) -> List[str]:
+    """YouTube Data API: free daily quota with your own Google API key."""
+    body = _get_json('YouTube', YOUTUBE_URL, {400: 'rejected the key', 403: 'rejected the key or its daily quota is used up'},
+                     params={'part': 'snippet', 'type': 'channel', 'q': plan.search_text(), 'maxResults': min(max(limit, 1), 50)},
+                     headers={'X-Goog-Api-Key': env('YOUTUBE_KEY').strip()})
+    ids = [(i.get('id') or {}).get('channelId') for i in body.get('items') or [] if isinstance(i, dict)]
+    return [f'https://www.youtube.com/channel/{i}' for i in ids if i]
+
+
+def twitch(plan: SearchPlan, limit: int) -> List[str]:
+    from app.scrapers.twitch import search_channels
+    try:
+        return [f'https://www.twitch.tv/{login}' for login in search_channels(plan.terms or plan.location, limit)]
+    except requests.exceptions.RequestException as exc:
+        raise SearchBlocked(f'Twitch could not be reached ({type(exc).__name__})') from None
+
+
+def native(platform: str) -> Optional[Callable[[SearchPlan, int], List[str]]]:
+    """The platform's own search, when it has one we can use."""
+    if platform == 'youtube' and not env('YOUTUBE_KEY').strip():
+        return None
+    return {'github': github, 'twitch': twitch, 'youtube': youtube}.get(platform)
 
 
 # ---- choice ----------------------------------------------------------------
@@ -190,7 +222,7 @@ def configured() -> Dict[str, Callable[..., List[str]]]:
     engines: Dict[str, Callable[..., List[str]]] = {}
     if env('BRAVE_KEY').strip():
         engines['brave'] = brave
-    if env('SEARXNG_URL').strip():
+    if searxng_url():
         engines['searxng'] = searxng
     engines['duckduckgo'] = duckduckgo
     return engines
