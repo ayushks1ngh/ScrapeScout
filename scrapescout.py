@@ -71,7 +71,7 @@ def main():
         console.print(Panel(
             f"[bold white]ScrapeScout v{latest} is available.[/bold white]\n"
             f"[dim]You are running v{__version__}. Please update before continuing.[/dim]\n\n"
-            f"[{ACCENT}]git pull origin main[/{ACCENT}]  [dim]or visit[/dim]  [{ACCENT}]github.com/ayushks1ngh/OpenScapper[/{ACCENT}]",
+            f"[{ACCENT}]git pull origin main[/{ACCENT}]  [dim]or visit[/dim]  [{ACCENT}]github.com/ayushks1ngh/ScrapeScout[/{ACCENT}]",
             border_style=ACCENT,
             title="[bold white]Update Required[/bold white]",
             padding=(1, 3),
@@ -96,7 +96,7 @@ def main():
                 console.print(Rule(style=ACCENT_DIM))
                 console.print(
                     f"  [bold {ACCENT}]Thanks for using ScrapeScout[/bold {ACCENT}]  "
-                    "[dim]★ github.com/ayushks1ngh/OpenScapper[/dim]"
+                    "[dim]★ github.com/ayushks1ngh/ScrapeScout[/dim]"
                 )
                 console.print()
                 break

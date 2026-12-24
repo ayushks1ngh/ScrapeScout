@@ -16,7 +16,7 @@ def _check_for_updates():
     try:
         import requests as _req
         resp = _req.get(
-            "https://api.github.com/repos/ayushks1ngh/OpenScapper/releases/latest",
+            "https://api.github.com/repos/ayushks1ngh/ScrapeScout/releases/latest",
             headers={"Accept": "application/vnd.github.v3+json"},
             timeout=3,
         )

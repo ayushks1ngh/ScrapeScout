@@ -7,7 +7,7 @@ Format: ID, date, status, decision, why, alternatives.
 - Decision: **ScrapeScout**, joining Scout (the project this grew from) and OpenScrapper. Command and entry point are `scrapescout` / `scrapescout.py`; settings use `SCRAPESCOUT_*`.
 - Why: "scrapper" is a common misspelling and "OpenScraper" is a crowded name. On 2026-12-24 `scrapescout` was unused on PyPI and npm. No trademark search was done.
 - Compatibility: `OPENSCRAPPER_*` and `SCOUT_*` settings are still read, and an existing `~/.openscrapper` folder keeps being used.
-- Follow-up: the GitHub repo is still `OpenScapper`; after renaming it, update the URLs (grep `OpenScapper`).
+- The GitHub repo was renamed from `OpenScapper` to `ScrapeScout` the same day; GitHub redirects the old links.
 
 ## D-001: Project name (2026-11-05)
 - Status: superseded by D-007

@@ -29,7 +29,7 @@ dev = ["pytest>=8.0", "ruff>=0.5"]
 scrapescout = "scrapescout:cli"
 
 [project.urls]
-Source = "https://github.com/ayushks1ngh/OpenScapper"
+Source = "https://github.com/ayushks1ngh/ScrapeScout"
 
 [tool.setuptools]
 py-modules = ["scrapescout"]

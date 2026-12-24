@@ -209,7 +209,7 @@ def show_header():
     else:
         proxy_str = "[dim]○ off[/dim]"
 
-    status = f"[dim]github.com/ayushks1ngh/OpenScapper[/dim]  ·  [dim]Proxy:[/dim] {proxy_str}"
+    status = f"[dim]github.com/ayushks1ngh/ScrapeScout[/dim]  ·  [dim]Proxy:[/dim] {proxy_str}"
     if _session_stats["scraped"] > 0:
         status += f"  ·  [dim]Scraped:[/dim] [white]{_session_stats['scraped']}[/white]"
     console.print(status, justify="center")

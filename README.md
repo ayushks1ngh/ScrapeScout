@@ -34,8 +34,8 @@ scrapescout lead https://example.com/about
 Or run from source:
 
 ```bash
-git clone https://github.com/ayushks1ngh/OpenScapper.git
-cd OpenScapper
+git clone https://github.com/ayushks1ngh/ScrapeScout.git
+cd ScrapeScout
 pip install -r requirements.txt
 cp .env.example .env
 ```
