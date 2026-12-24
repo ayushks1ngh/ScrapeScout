@@ -14,7 +14,8 @@ Lead generation for appointment setters and outbound sales, built around scraper
 - **Natural-language prospecting**: `scrapescout find "yoga studio owners in Austin with 5k+ followers on instagram"` plans the search, discovers candidates, scrapes, enriches and ranks them.
 - **Any-URL leads**: `scrapescout lead <url>` turns any page into a normalized lead, with platform detection and a generic extractor.
 - **Lead quality layer**: cross-platform identity matching, de-duplication and confidence scoring.
-- **Health reporting**: see which scrapers healed and which tier served each lead.
+- **Evidence for every contact**: each email and phone comes with the page it was found on, and emails carry a checked status.
+- **Health reporting**: `scrapescout check` tests every platform from your connection; see which scrapers healed and which tier served each lead.
 
 ![ScrapeScout CLI](screenshot.png)
 
@@ -29,6 +30,7 @@ pip install ".[ai]"           # + LLM extraction fallback
 scrapescout                  # interactive menu
 scrapescout find "yoga studio owners in Austin with 5k+ followers on instagram"
 scrapescout lead https://example.com/about
+scrapescout check            # which platforms work from your connection
 ```
 
 Or run from source:
@@ -39,6 +41,8 @@ cd ScrapeScout
 pip install -r requirements.txt
 cp .env.example .env
 ```
+
+For `find`, a search key is recommended: DuckDuckGo often blocks scripts. Set `SCRAPESCOUT_BRAVE_KEY` or `SCRAPESCOUT_SEARXNG_URL` (see [docs/USAGE.md](docs/USAGE.md)). GitHub leads need no key.
 
 ## Usage
 

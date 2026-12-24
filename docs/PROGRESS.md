@@ -9,7 +9,11 @@ Newest first. One entry per work session: what changed, what's next, blockers.
 - Links found in scraped data can no longer reach private addresses, and are only read over plain HTTP, not in a browser. A configured proxy that cannot be used stops the run. Blocks, login walls and search failures are shown with a reason. A 401 or 429 no longer escalates to a browser. A new release no longer forces an exit.
 - `find` understands far more phrasings ("fewer than 10k" was read as a minimum), and says what it can't check.
 - Strangers with the same name, coworkers sharing an office phone or website, and people linking to a brand no longer merge. Likely matches are listed in `possible_duplicate_of`.
-- **Next:** field-level validity, then a small live run (still none).
+- **First live run**, on well-known organisation accounts. It found what made-up test pages could not: YouTube returned no follower count or website, Pinterest a wrong follower count, Linktree no links, Instagram no website (its mobile page leaves links out), and DuckDuckGo refused every search.
+- Parsers now read the requested account's own record from the page data; fallback tiers must show the page is about that account. Login, error and article pages are no longer leads.
+- Link-in-bio pages are opened during enrichment. `email_url` and `phone_url` record where each contact was found.
+- `find` can use Brave Search or SearXNG, and GitHub's own user search. `scrapescout check` repeats the live test.
+- **Next:** company-domain guesses from a headline can pick a stranger's site; measure email accuracy; lead store with resume and a do-not-contact list. TikTok is untested: it does not connect from the maintainer's network.
 
 ## 2026-11-05
 - Logging (rotating file, redaction), packaging (`pip install .` verified in a clean venv, `openscrapper` command, `.env` resolved to the checkout or `~/.openscrapper`), CLI moved into `cli()`. 165 tests.

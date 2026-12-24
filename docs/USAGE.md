@@ -14,6 +14,7 @@ Settings live in a `.env` file (see `.env.example`). A source checkout uses its 
 | `scrapescout` | Interactive menu |
 | `scrapescout find "<query>" [--limit N]` | Describe the leads you want; writes a ranked `prospects_*.csv` |
 | `scrapescout lead <url>` | Normalized lead (JSON) from a profile link or any page |
+| `scrapescout check [--json]` | Reads one well-known public account per platform and tries each search engine, so you can see what works from your connection |
 | `scrapescout --verbose` | Debug logging to the console and the log file |
 
 ### Writing a `find` query
@@ -26,7 +27,16 @@ Plain English works: `yoga studio owners in Austin with 5k+ followers on instagr
 The plan is shown before the search starts. A `note` there names anything that was understood but can't be checked, such as an age (`under 30`).
 Recognised parts: platforms (`instagram`, `tiktok`, `youtube`, `linkedin`, `github`, `twitch`, `pinterest`, `linktree`, plus `ig`/`yt`), a location after `in`/`near`/`based in`, and follower ranges (`5k+`, `over 2.5k`, `under 50k`, `between 5k and 50k`, `1m+ subscribers`). Everything else is treated as what to search for. With no platform named, Instagram, TikTok and YouTube are searched.
 
+### Where `find` searches
+GitHub leads come from GitHub's own user search and need no setup. The other platforms need a web search:
+
+1. **Brave Search API** (`SCRAPESCOUT_BRAVE_KEY`, or Settings > 9): the dependable choice.
+2. **Your own SearXNG server** (`SCRAPESCOUT_SEARXNG_URL`), with `json` listed under `search.formats` in its `settings.yml`.
+3. **DuckDuckGo**: used when nothing else is set or the others fail. It often answers with a robot check, which ScrapeScout reports and does not try to get past.
+
 ### Reading the CSV
+`email_url` and `phone_url` are the exact pages where the address or number was found, so you can check any lead yourself.
+
 `email_status` says what the mail server check proved, and `email_status_reason` says why:
 
 | Status | Meaning |
@@ -50,6 +60,7 @@ Each platform scraper tries its own parser first. If the page layout changed, th
 | `SCRAPESCOUT_ENGINE` | `auto` | `auto`, `http`, `stealth`, `browser`, `legacy` |
 | `SCRAPESCOUT_HOST_DELAY` | `0.3` | Seconds between requests to one host |
 | `SCRAPESCOUT_RETRIES` | `2` | Backoff retries on HTTP 429/5xx |
+| `SCRAPESCOUT_BRAVE_KEY`, `_SEARXNG_URL` | none | Search for `find` |
 | `SCRAPESCOUT_LLM`, `_LLM_KEY`, `_LLM_URL` | off | LLM fallback |
 | `SCRAPESCOUT_LOG_JSON` | off | JSON-lines log file |
 | `SCRAPESCOUT_HOME` | `~/.scrapescout` | Cache and logs |
