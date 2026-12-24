@@ -2,7 +2,7 @@
 
 from typing import Any, Dict, List
 
-from app.quality.identity import same_person
+from app.quality.identity import POSSIBLE, match, same_person
 from app.scrapers.utils import as_bool
 
 
@@ -61,6 +61,11 @@ def merge(group: List[Dict[str, Any]]) -> Dict[str, Any]:
         out = {k: v for k, v in out.items() if k != 'email' and not k.startswith('email_')}
         out.update({k: v for k, v in best.items() if k == 'email' or k.startswith('email_')})
 
+    with_phone = [l for l in ordered if l.get('phone')]
+    if with_phone:
+        out = {k: v for k, v in out.items() if k not in ('phone', 'phone_source')}
+        out.update({k: with_phone[0][k] for k in ('phone', 'phone_source') if k in with_phone[0]})
+
     bios = [l.get('bio') or '' for l in ordered]
     out['bio'] = max(bios, key=len)
 
@@ -83,7 +88,16 @@ def merge(group: List[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 def dedupe(leads: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    return [merge([leads[i] for i in g]) if len(g) > 1 else _single(leads[g[0]]) for g in cluster(leads)]
+    """Merge the certain matches; likely ones stay separate and name each other in `possible_duplicate_of`."""
+    groups = cluster(leads)
+    out = [merge([leads[i] for i in g]) if len(g) > 1 else _single(leads[g[0]]) for g in groups]
+    for x in range(len(groups)):
+        for y in range(x + 1, len(groups)):
+            if any(match(leads[i], leads[j])[0] >= POSSIBLE for i in groups[x] for j in groups[y]):
+                for this, other in ((out[x], out[y]), (out[y], out[x])):
+                    this.setdefault('possible_duplicate_of', []).append(
+                        other.get('profile_url') or f"{other.get('platform', '')}:{other.get('username', '')}")
+    return out
 
 
 def _single(lead: Dict[str, Any]) -> Dict[str, Any]:

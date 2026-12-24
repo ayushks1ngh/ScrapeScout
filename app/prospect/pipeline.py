@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 CSV_FIELDS = ['quality_score', 'score_explain', 'platform', 'platforms', 'username', 'full_name', 'email',
               'email_status', 'email_status_reason', 'email_source', 'email_checked_at', 'email_verified',
               'possible_emails', 'phone', 'follower_count', 'total_reach', 'website', 'bio', 'profile_url',
-              'followers_unknown', 'lead_score']
+              'followers_unknown', 'lead_score', 'possible_duplicate_of']
 
 
 def _default_scrape(d: Detected) -> Optional[Dict[str, Any]]:

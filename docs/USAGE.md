@@ -17,7 +17,13 @@ Settings live in a `.env` file (see `.env.example`). A source checkout uses its 
 | `scrapescout --verbose` | Debug logging to the console and the log file |
 
 ### Writing a `find` query
-Plain English works: `yoga studio owners in Austin with 5k+ followers on instagram`.
+Plain English works: `yoga studio owners in Austin with 5k+ followers on instagram`. More that is understood:
+
+- Follower ranges: `fewer than 10k followers`, `more than 5k but less than 50k`, `5k-50k`, `around 10k followers` (half to double).
+- Places: `in Berlin`, `from London`, `London based ...`, `..., Austin TX`, `in New York City or Boston`.
+- Platforms to skip: `not on linkedin`, `except tiktok`.
+
+The plan is shown before the search starts. A `note` there names anything that was understood but can't be checked, such as an age (`under 30`).
 Recognised parts: platforms (`instagram`, `tiktok`, `youtube`, `linkedin`, `github`, `twitch`, `pinterest`, `linktree`, plus `ig`/`yt`), a location after `in`/`near`/`based in`, and follower ranges (`5k+`, `over 2.5k`, `under 50k`, `between 5k and 50k`, `1m+ subscribers`). Everything else is treated as what to search for. With no platform named, Instagram, TikTok and YouTube are searched.
 
 ### Reading the CSV
@@ -32,7 +38,7 @@ Recognised parts: platforms (`instagram`, `tiktok`, `youtube`, `linkedin`, `gith
 
 Guessed addresses the server did not confirm are listed in `possible_emails`, never in `email`.
 
-`quality_score` (0-100) ranks leads; `score_explain` lists every point and why. A lead found on several platforms is merged into one row (`platforms`, `total_reach`). A `?` or `followers_unknown=True` means the follower count could not be read, so the range filter was not applied to that lead.
+`quality_score` (0-100) ranks leads; `score_explain` lists every point and why. A lead found on several platforms is merged into one row (`platforms`, `total_reach`), but only on real proof, such as the same published email, a link between the profiles, or a distinctive username plus the same name. A shared office phone, company website or `info@` address is not enough. Likely but unproven matches stay as separate rows that name each other in `possible_duplicate_of`. A `?` or `followers_unknown=True` means the follower count could not be read, so the range filter was not applied to that lead.
 
 ## How scraping stays alive
 Each platform scraper tries its own parser first. If the page layout changed, the lead is recovered from JSON-LD/OpenGraph data, then from selectors learned earlier, then (if `SCRAPESCOUT_LLM` is set) from an LLM, which also teaches the next run new selectors. Menu item 13 (Scraper Health) shows which tier served each platform.

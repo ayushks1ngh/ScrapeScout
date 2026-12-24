@@ -58,3 +58,18 @@ def test_transitive_clustering():
 
 def test_empty():
     assert dedupe([]) == []
+
+
+def test_likely_but_unproven_matches_stay_separate_and_point_at_each_other():
+    a = {'platform': 'instagram', 'username': 'johnsmith', 'full_name': 'John Smith', 'profile_url': 'https://ig/js'}
+    b = {'platform': 'tiktok', 'username': 'johnsmith', 'full_name': 'John Smith', 'profile_url': 'https://tt/js'}
+    out = dedupe([a, b, other()])
+    assert len(out) == 3
+    assert [l.get('possible_duplicate_of') for l in out] == [['https://tt/js'], ['https://ig/js'], None]
+
+
+def test_phone_and_where_it_came_from_stay_together():
+    a, b = ig(), yt()
+    a.update(phone='555-000-1111', phone_source='website')
+    m = merge([a, b])  # the bigger account has its own phone, with no recorded source
+    assert m['phone'] == '555-123-4567' and 'phone_source' not in m

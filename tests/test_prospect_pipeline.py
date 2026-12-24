@@ -78,7 +78,8 @@ def test_same_person_on_two_platforms_is_merged_and_scored():
         return {'instagram': [det('janedoe')], 'youtube': [det('janedoe', 'youtube')]}
 
     pool = {('instagram', 'janedoe'): {'platform': 'instagram', 'username': 'janedoe', 'full_name': 'Jane Doe',
-                                       'follower_count': 8000, 'bio': 'Founder'},
+                                       'follower_count': 8000, 'bio': 'Founder',
+                                       'website': 'https://janedoe.com'},
             ('youtube', 'janedoe'): {'platform': 'youtube', 'username': 'janedoe', 'full_name': 'Jane Doe',
                                      'follower_count': 20000, 'email': 'jane@janedoe.com'}}
     out = pipeline.run(SearchPlan(), discover_fn=d_fn, scrape_fn=lambda d: dict(pool[(d.platform, d.identifier)]),
