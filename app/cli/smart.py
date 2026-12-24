@@ -14,9 +14,9 @@ def smart_scrape_interactive():
 
     _platform_header("Smart Scrape", f"engine: {engine_mode()}  |  LLM: {llm_name() or 'off'}")
     if not ai_enabled():
-        console.print("[yellow]No LLM configured.[/yellow] Set [bold]OPENSCRAPPER_LLM[/bold] in .env, e.g.")
-        console.print("  [dim]OPENSCRAPPER_LLM=ollama/llama3.2[/dim]  (local, free)")
-        console.print("  [dim]OPENSCRAPPER_LLM=openai/gpt-4o-mini[/dim] + [dim]OPENSCRAPPER_LLM_KEY=...[/dim]")
+        console.print("[yellow]No LLM configured.[/yellow] Set [bold]SCRAPESCOUT_LLM[/bold] in .env, e.g.")
+        console.print("  [dim]SCRAPESCOUT_LLM=ollama/llama3.2[/dim]  (local, free)")
+        console.print("  [dim]SCRAPESCOUT_LLM=openai/gpt-4o-mini[/dim] + [dim]SCRAPESCOUT_LLM_KEY=...[/dim]")
         return
 
     url = Prompt.ask(f"[{ACCENT}]URL[/{ACCENT}]").strip()
@@ -147,6 +147,6 @@ def scraper_health_interactive():
     console.print(table)
     console.print()
     console.print("[dim]healing = own parser failing, backup tiers serving leads. "
-                  "broken = nothing worked. Set OPENSCRAPPER_LLM to let the LLM tier repair broken platforms.[/dim]")
+                  "broken = nothing worked. Set SCRAPESCOUT_LLM to let the LLM tier repair broken platforms.[/dim]")
 
 

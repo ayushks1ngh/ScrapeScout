@@ -1,22 +1,22 @@
-# OpenScrapper
+# ScrapeScout
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
 [![Discord](https://img.shields.io/discord/1467620600267931713?color=7289da&label=Discord&logo=discord&logoColor=white)](https://discord.gg/eneDNUbzcc)
 
-> **Early access** — OpenScrapper is a CLI tool right now. A full web app with dashboard, CRM, and team features is in development. Looking for testers and feedback. Join the [Discord](https://discord.gg/eneDNUbzcc) or open an issue.
+> **Early access** — ScrapeScout is a CLI tool right now. A full web app with dashboard, CRM, and team features is in development. Looking for testers and feedback. Join the [Discord](https://discord.gg/eneDNUbzcc) or open an issue.
 
-Lead generation for appointment setters and outbound sales, built around scrapers that repair themselves when sites change. Describe the leads you want in plain English, or paste any URL, and OpenScrapper finds, enriches, verifies, scores and exports them.
+Lead generation for appointment setters and outbound sales, built around scrapers that repair themselves when sites change. Describe the leads you want in plain English, or paste any URL, and ScrapeScout finds, enriches, verifies, scores and exports them.
 
 ## What makes it different
 
 - **Self-healing scrapers**: a tiered engine (primary parser, structured data, learned selectors, optional LLM) that keeps returning correct leads after a layout change and caches the fix.
-- **Natural-language prospecting**: `openscrapper find "yoga studio owners in Austin with 5k+ followers on instagram"` plans the search, discovers candidates, scrapes, enriches and ranks them.
-- **Any-URL leads**: `openscrapper lead <url>` turns any page into a normalized lead, with platform detection and a generic extractor.
+- **Natural-language prospecting**: `scrapescout find "yoga studio owners in Austin with 5k+ followers on instagram"` plans the search, discovers candidates, scrapes, enriches and ranks them.
+- **Any-URL leads**: `scrapescout lead <url>` turns any page into a normalized lead, with platform detection and a generic extractor.
 - **Lead quality layer**: cross-platform identity matching, de-duplication and confidence scoring.
 - **Health reporting**: see which scrapers healed and which tier served each lead.
 
-![OpenScrapper CLI](screenshot.png)
+![ScrapeScout CLI](screenshot.png)
 
 ## Install
 
@@ -26,9 +26,9 @@ From PyPI-style packaging (works from a checkout today):
 pip install .                 # core
 pip install ".[browser]"      # + real-browser fetch tiers for Cloudflare-style blocks
 pip install ".[ai]"           # + LLM extraction fallback
-openscrapper                  # interactive menu
-openscrapper find "yoga studio owners in Austin with 5k+ followers on instagram"
-openscrapper lead https://example.com/about
+scrapescout                  # interactive menu
+scrapescout find "yoga studio owners in Austin with 5k+ followers on instagram"
+scrapescout lead https://example.com/about
 ```
 
 Or run from source:
@@ -43,10 +43,10 @@ cp .env.example .env
 ## Usage
 
 ```bash
-python openscrapper.py
-python openscrapper.py --verbose   # enable debug logging
-python openscrapper.py --version
-python openscrapper.py --help
+python scrapescout.py
+python scrapescout.py --verbose   # enable debug logging
+python scrapescout.py --version
+python scrapescout.py --help
 ```
 
 Interactive CLI for scraping profiles, enriching leads with contact info, and exporting to CSV.
@@ -67,7 +67,7 @@ Interactive CLI for scraping profiles, enriching leads with contact info, and ex
 ## Features
 
 - 8 platform scrapers with consistent output format
-- Email enrichment with SMTP verification (no paid API needed)
+- Email enrichment with an SMTP check that reports `valid`, `invalid`, `catch_all` or `unknown` (no paid API needed)
 - Company domain detection from headline/bio
 - Email pattern detection (first.last@company.com patterns)
 - Lead scoring (0-100)
@@ -95,20 +95,20 @@ LINKEDIN_COOKIE=your_li_at_cookie_value
 
 ```
 # Single proxy
-OPENSCRAPPER_PROXY=http://user:pass@host:port
+SCRAPESCOUT_PROXY=http://user:pass@host:port
 
 # Rotating proxies from file (one per line)
-OPENSCRAPPER_PROXY_FILE=proxies.txt
+SCRAPESCOUT_PROXY_FILE=proxies.txt
 
 # Free anonymous proxies (no config needed)
-OPENSCRAPPER_FREE_PROXY=true
+SCRAPESCOUT_FREE_PROXY=true
 ```
 
 Proxies are optional. All scrapers work without them. Twitch automatically falls back to a direct connection if the proxy fails.
 
 ## How Enrichment Works
 
-After scraping, OpenScrapper enriches leads with verified email addresses:
+After scraping, ScrapeScout looks for an email address and checks it:
 
 1. Extracts email/phone from bio text
 2. Scrapes the lead's website, /contact, and /about pages
@@ -116,7 +116,7 @@ After scraping, OpenScrapper enriches leads with verified email addresses:
 4. Finds the company domain via DNS MX lookup
 5. Detects the email pattern from existing emails on the site
 6. Generates email candidates (first.last@, first@, etc.)
-7. Verifies each candidate against the mail server via SMTP
+7. Asks the mail server about each candidate; guesses it does not confirm are kept apart in `possible_emails`
 8. Scores confidence 0-100% based on source and verification
 
 No paid API required. Optional Hunter.io support for additional coverage.
@@ -136,7 +136,7 @@ No paid API required. Optional Hunter.io support for additional coverage.
 
 ## Acknowledgements
 
-OpenScrapper began as a fork of [kiryano/Scout](https://github.com/kiryano/Scout) (MIT) and has since been substantially reworked and extended. The original copyright notice is kept in `LICENSE`, as the license requires. It also builds on [Scrapling](https://github.com/D4Vinci/Scrapling) for fetching and anti-bot handling and, optionally, [ScrapeGraphAI](https://github.com/ScrapeGraphAI/Scrapegraph-ai) for LLM extraction. See [`docs/CREDITS.md`](docs/CREDITS.md).
+ScrapeScout (previously OpenScrapper) began as a fork of [kiryano/Scout](https://github.com/kiryano/Scout) (MIT) and has since been substantially reworked and extended. The original copyright notice is kept in `LICENSE`, as the license requires. It also builds on [Scrapling](https://github.com/D4Vinci/Scrapling) for fetching and anti-bot handling and, optionally, [ScrapeGraphAI](https://github.com/ScrapeGraphAI/Scrapegraph-ai) for LLM extraction. See [`docs/CREDITS.md`](docs/CREDITS.md).
 
 ## Docs
 

@@ -21,7 +21,7 @@ CHANGED = ('<html><head><meta property="og:title" content="Jane Doe (@jane) | Ti
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
-    monkeypatch.setenv('OPENSCRAPPER_HOME', str(tmp_path))
+    monkeypatch.setenv('SCRAPESCOUT_HOME', str(tmp_path))
     monkeypatch.delenv('SCOUT_LLM', raising=False)
     monkeypatch.setattr(engine, '_cache', None)
     yield

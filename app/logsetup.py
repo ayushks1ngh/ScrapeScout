@@ -9,7 +9,7 @@ from typing import Optional
 
 from app import config
 
-_OURS = '_openscrapper_handler'
+_OURS = '_scrapescout_handler'
 _REDACTIONS = [
     (re.compile(r'(://)[^/@\s:]+:[^/@\s]+@'), r'\1***@'),                       # proxy / url credentials
     (re.compile(r'(li_at=)[^;\s]+', re.I), r'\1***'),                           # LinkedIn cookie
@@ -43,7 +43,7 @@ class JsonFormatter(logging.Formatter):
 def log_path() -> Path:
     d = config.home() / 'logs'
     d.mkdir(parents=True, exist_ok=True)
-    return d / 'openscrapper.log'
+    return d / 'scrapescout.log'
 
 
 def setup_logging(verbose: bool = False, log_file: Optional[Path] = None,

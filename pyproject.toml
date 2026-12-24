@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "openscrapper"
+name = "scrapescout"
 dynamic = ["version"]
 description = "Lead generation CLI with self-healing scrapers: find, scrape, verify and rank leads from social platforms and any website."
 readme = "README.md"
@@ -21,18 +21,18 @@ dependencies = [
 [project.optional-dependencies]
 # real browser tiers for sites that block plain HTTP (Cloudflare etc.)
 browser = ["scrapling[fetchers]>=0.5"]
-# LLM extraction fallback (also needs OPENSCRAPPER_LLM set)
+# LLM extraction fallback (also needs SCRAPESCOUT_LLM set)
 ai = ["scrapegraphai>=1.0"]
 dev = ["pytest>=8.0", "ruff>=0.5"]
 
 [project.scripts]
-openscrapper = "openscrapper:cli"
+scrapescout = "scrapescout:cli"
 
 [project.urls]
 Source = "https://github.com/ayushks1ngh/OpenScapper"
 
 [tool.setuptools]
-py-modules = ["openscrapper"]
+py-modules = ["scrapescout"]
 
 [tool.setuptools.packages.find]
 include = ["app*"]

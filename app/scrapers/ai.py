@@ -1,15 +1,15 @@
 """
 AI extraction layer (ScrapeGraphAI), optional and off by default.
 
-Enable by setting OPENSCRAPPER_LLM in .env (or Settings > AI):
+Enable by setting SCRAPESCOUT_LLM in .env (or Settings > AI):
 
-    OPENSCRAPPER_LLM=ollama/llama3.2            local, free (needs Ollama running)
-    OPENSCRAPPER_LLM=openai/gpt-4o-mini         hosted (needs OPENSCRAPPER_LLM_KEY)
-    OPENSCRAPPER_LLM=anthropic/claude-haiku-5-5 hosted (needs OPENSCRAPPER_LLM_KEY)
-    OPENSCRAPPER_LLM_KEY=...                    API key for hosted providers
-    OPENSCRAPPER_LLM_URL=http://localhost:11434 optional base URL (Ollama / proxies)
+    SCRAPESCOUT_LLM=ollama/llama3.2            local, free (needs Ollama running)
+    SCRAPESCOUT_LLM=openai/gpt-4o-mini         hosted (needs SCRAPESCOUT_LLM_KEY)
+    SCRAPESCOUT_LLM=anthropic/claude-haiku-5-5 hosted (needs SCRAPESCOUT_LLM_KEY)
+    SCRAPESCOUT_LLM_KEY=...                    API key for hosted providers
+    SCRAPESCOUT_LLM_URL=http://localhost:11434 optional base URL (Ollama / proxies)
 
-Pages are fetched with OpenScrapper's own anti-block engine (fetch.py), then handed
+Pages are fetched with ScrapeScout's own anti-block engine (fetch.py), then handed
 to ScrapeGraphAI as a local HTML file, so extraction works on pages a plain
 ScrapeGraphAI fetch would be blocked on.
 """

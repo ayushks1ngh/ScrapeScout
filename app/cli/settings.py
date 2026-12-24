@@ -13,7 +13,7 @@ from app.cli.ui import (ACCENT, ACCENT_DIM, console, _session_stats, _update_env
 from app.scrapers.stealth import proxy_status
 
 def settings_menu():
-    _platform_header("Settings", "Configure OpenScrapper")
+    _platform_header("Settings", "Configure ScrapeScout")
 
     ps = proxy_status()
     current_proxy = config.env('PROXY')
@@ -21,7 +21,7 @@ def settings_menu():
     proxy_file = config.env('PROXY_FILE')
     delay_min = config.env('DELAY_MIN', '1.0')
     delay_max = config.env('DELAY_MAX', '2.5')
-    li_cookie = os.environ.get('LINKEDIN_COOKIE', '').strip()
+    li_cookie = config.linkedin_cookie()
 
     proxy_str = f"[green]{ps}[/green]" if ps != 'none' else "[red]off[/red]"
     if current_proxy:

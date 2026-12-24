@@ -223,7 +223,7 @@ def scrape_tiktok_interactive():
 def scrape_linkedin_interactive():
     from app.scrapers.linkedin import scrape_linkedin_profile
 
-    cookie = os.environ.get('LINKEDIN_COOKIE', '').strip()
+    cookie = config.linkedin_cookie()
     if not cookie:
         console.print()
         console.print(Rule("[bold yellow]LinkedIn Cookie Required[/bold yellow]", style="yellow", align="left"))
@@ -232,7 +232,7 @@ def scrape_linkedin_interactive():
         console.print("  [white]2.[/white] F12 > Application > Cookies > linkedin.com")
         console.print("  [white]3.[/white] Copy the value of [bold]li_at[/bold]")
         console.print("  [white]4.[/white] Add to .env: [bold]LINKEDIN_COOKIE=your_value[/bold]")
-        console.print("  [white]5.[/white] Restart OpenScrapper")
+        console.print("  [white]5.[/white] Restart ScrapeScout")
         console.print()
         return
 
@@ -425,7 +425,7 @@ def scrape_from_file():
         elif platform_key == "tiktok":
             from app.scrapers.tiktok import scrape_tiktok_profile as scraper_func
         elif platform_key == "linkedin":
-            cookie = os.environ.get('LINKEDIN_COOKIE', '').strip()
+            cookie = config.linkedin_cookie()
             if not cookie:
                 console.print("[red]✗ LINKEDIN_COOKIE not set in .env. Cannot bulk scrape LinkedIn.[/red]")
                 return

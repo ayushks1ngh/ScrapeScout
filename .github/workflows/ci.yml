@@ -26,7 +26,13 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install .
-      - run: cd /tmp && openscrapper --version
+      - run: cd /tmp && scrapescout --version
+      - name: Core install can fetch and read a page
+        run: |
+          mkdir /tmp/site && cp tests/fixtures/core_install.html /tmp/site/index.html
+          python -m http.server 8765 --bind 127.0.0.1 -d /tmp/site &
+          sleep 1
+          cd /tmp && scrapescout lead http://127.0.0.1:8765/ | grep jane@acme.io
   lint:
     runs-on: ubuntu-latest
     steps:

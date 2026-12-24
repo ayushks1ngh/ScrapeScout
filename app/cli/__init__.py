@@ -1,1 +1,1 @@
-"""Interactive terminal UI for OpenScrapper."""
+"""Interactive terminal UI for ScrapeScout."""

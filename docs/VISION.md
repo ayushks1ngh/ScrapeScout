@@ -1,6 +1,6 @@
 # Vision
 
-> **OpenScrapper**.
+> **ScrapeScout**.
 
 ## One line
 A lead-generation tool whose scrapers repair themselves, so it keeps working when sites change.

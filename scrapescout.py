@@ -19,14 +19,14 @@ _args = [a for a in sys.argv[1:] if a not in ('--verbose', '-V')]
 if _args:
     arg = _args[0].lower()
     if arg in ('--version', '-v', 'version'):
-        print(f"OpenScrapper v{__version__}")
+        print(f"ScrapeScout v{__version__}")
         sys.exit(0)
     elif arg in ('--help', '-h', 'help'):
-        print(f"OpenScrapper v{__version__} - Social media lead generation tool")
+        print(f"ScrapeScout v{__version__} - Social media lead generation tool")
         print()
-        print("Usage: python openscrapper.py [options]")
-        print("       python openscrapper.py lead <url>   Print a lead (JSON) for any profile or page")
-        print('       python openscrapper.py find "<query>" [--limit N]   Describe the leads you want')
+        print("Usage: python scrapescout.py [options]")
+        print("       python scrapescout.py lead <url>   Print a lead (JSON) for any profile or page")
+        print('       python scrapescout.py find "<query>" [--limit N]   Describe the leads you want')
         print()
         print("Options:")
         print("  --version, -v    Show version")
@@ -69,7 +69,7 @@ def main():
     if latest:
         console.print()
         console.print(Panel(
-            f"[bold white]OpenScrapper v{latest} is available.[/bold white]\n"
+            f"[bold white]ScrapeScout v{latest} is available.[/bold white]\n"
             f"[dim]You are running v{__version__}. Please update before continuing.[/dim]\n\n"
             f"[{ACCENT}]git pull origin main[/{ACCENT}]  [dim]or visit[/dim]  [{ACCENT}]github.com/ayushks1ngh/OpenScapper[/{ACCENT}]",
             border_style=ACCENT,
@@ -95,7 +95,7 @@ def main():
                 console.print()
                 console.print(Rule(style=ACCENT_DIM))
                 console.print(
-                    f"  [bold {ACCENT}]Thanks for using OpenScrapper[/bold {ACCENT}]  "
+                    f"  [bold {ACCENT}]Thanks for using ScrapeScout[/bold {ACCENT}]  "
                     "[dim]★ github.com/ayushks1ngh/OpenScapper[/dim]"
                 )
                 console.print()
@@ -149,10 +149,10 @@ def main():
 
 
 def cli():
-    """Entry point: `openscrapper`, `python openscrapper.py`."""
+    """Entry point: `scrapescout`, `python scrapescout.py`."""
     if _args and _args[0].lower() == 'lead':
         if len(_args) < 2:
-            print("Usage: python openscrapper.py lead <url>")
+            print("Usage: python scrapescout.py lead <url>")
             sys.exit(2)
         _out, _res = _lead_json(_args[1])
         if not _out:
@@ -172,7 +172,7 @@ def cli():
                 sys.exit(2)
             del _rest[_i:_i + 2]
         if not _rest:
-            print('Usage: python openscrapper.py find "<query>" [--limit N]')
+            print('Usage: python scrapescout.py find "<query>" [--limit N]')
             sys.exit(2)
         sys.exit(0 if _run_find(' '.join(_rest), _limit, confirm=False) else 1)
     main()

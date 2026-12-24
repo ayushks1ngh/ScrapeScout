@@ -8,7 +8,7 @@ back clean:
     stealth  Scrapling StealthyFetcher   real browser, anti-bot/Cloudflare handling
     browser  plain Playwright       fallback when the stealth browser can't launch
 
-Choose with OPENSCRAPPER_ENGINE (legacy SCOUT_ENGINE also works) (or the `mode=` argument):
+Choose with SCRAPESCOUT_ENGINE (or the `mode=` argument):
     auto (default) | http | stealth | browser | legacy
 
 `legacy` uses plain httpx. In auto mode it stands in for the `http` tier when Scrapling's

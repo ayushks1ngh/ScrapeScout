@@ -16,7 +16,7 @@ SOURCE_SCORES = {'profile': 90, 'bio': 90, 'hunter.io': 80, 'website': 70, 'smtp
                  'bio_link': 65, 'contact_page': 60, 'pattern': 40}
 PUBLISHED_BY_PERSON = ('profile', 'bio')   # the person put it on their own profile
 GUESSED = ('pattern', 'smtp_guess')        # built from a name, never seen anywhere
-_HELO = 'openscrapper-verify.local'
+_HELO = 'scrapescout-verify.local'
 _NO_MAILBOX = re.compile(
     r'\b5\.1\.(?:1|10)\b|no such (?:user|recipient|mailbox)|(?:user|recipient|mailbox|address)\S* (?:is )?'
     r'(?:unknown|not found|not exist|does not exist|doesn.t exist)|unknown (?:user|recipient|mailbox)', re.I)

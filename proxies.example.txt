@@ -1,4 +1,4 @@
-# Proxy file for OpenScrapper
+# Proxy file for ScrapeScout
 # One proxy per line in the format: http://username:password@host:port
 # Lines starting with # are ignored
 

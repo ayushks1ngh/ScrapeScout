@@ -13,3 +13,8 @@ def test_update_check_compares_versions(monkeypatch):
     from app.cli import updates
     monkeypatch.setattr(updates, '_update_cache', {'checked': True, 'latest': '9.9.9'})
     assert updates._check_for_updates() == '9.9.9'
+
+
+def test_banner_renders():
+    from app.cli import ui
+    assert len(ui._render_logo('SCRAPESCOUT')) == 5
