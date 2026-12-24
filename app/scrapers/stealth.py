@@ -26,6 +26,11 @@ USER_AGENTS = [
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
 ]
 
+
+class ProxyUnavailable(RuntimeError):
+    """A proxy was asked for but none can be used. Requests must not go out directly instead."""
+
+
 _FREE_PROXY_TTL = 300  # seconds a harvested free-proxy list stays fresh
 _free_proxies: List[str] = []
 _free_proxies_at = 0.0
@@ -74,17 +79,26 @@ def _proxy_from_file(path: str) -> Optional[str]:
 
 
 def get_proxy() -> Optional[str]:
-    """Pick a proxy: explicit setting first, then the proxy file, then free proxies."""
+    """Pick a proxy: explicit setting first, then the proxy file, then free proxies.
+
+    None means no proxy is configured. If one is configured but cannot be used, this raises
+    ProxyUnavailable, so the user's own address is never exposed by accident.
+    """
     explicit = env('PROXY')
     if explicit:
         return explicit
-    from_file = _proxy_from_file(env('PROXY_FILE'))
-    if from_file:
-        return from_file
+    if env('PROXY_FILE'):
+        from_file = _proxy_from_file(env('PROXY_FILE'))
+        if from_file:
+            return from_file
+        raise ProxyUnavailable(f"The proxy file {env('PROXY_FILE')} is missing or empty. "
+                               "Fix it or remove the proxy in Settings.")
     if flag('FREE_PROXY'):
         pool = _fetch_free_proxies()
         if pool:
             return random.choice(pool)
+        raise ProxyUnavailable('No free proxy is available right now. Try again later or turn free '
+                               'proxies off in Settings.')
     return None
 
 
@@ -113,10 +127,10 @@ def proxy_status() -> str:
 
 def test_proxy() -> bool:
     """True when no proxy is set, or the configured one can reach httpbin."""
-    proxies = get_requests_proxies()
-    if not proxies:
-        return True
     try:
+        proxies = get_requests_proxies()
+        if not proxies:
+            return True
         return requests.get('https://httpbin.org/ip', proxies=proxies, timeout=10).status_code == 200
     except Exception:
         return False

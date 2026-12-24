@@ -34,3 +34,20 @@ def parse_abbreviated_number(value: str) -> int:
         return int(float(s) * factor)
     except ValueError:
         return 0
+
+
+def as_int(value) -> int:
+    """A count from any source: 12, '1,204', '1.2M', '12.5K followers'. Unreadable or negative gives 0."""
+    if isinstance(value, bool) or value is None:
+        return 0
+    if isinstance(value, (int, float)):
+        return max(int(value), 0) if value == value and abs(value) != float('inf') else 0
+    m = re.match(r'\s*(\d[\d,\s]*(?:\.\d+)?)\s*([kmb])?(?![a-z])', str(value), re.IGNORECASE)
+    return parse_abbreviated_number(re.sub(r'\s', '', m.group(1)) + (m.group(2) or '')) if m else 0
+
+
+def as_bool(value) -> bool:
+    """Truth of a value that may have been through a CSV, where False comes back as 'False'."""
+    if isinstance(value, str):
+        return value.strip().lower() in ('1', 'true', 'yes', 'on')
+    return bool(value)

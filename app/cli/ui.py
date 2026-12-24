@@ -5,6 +5,7 @@ import sys
 from app import __version__, config
 from app.scrapers.stealth import proxy_status
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.prompt import Prompt, Confirm
 from rich.table import Table
@@ -27,10 +28,11 @@ _GLYPHS = {
     'O': ("█████", "█   █", "█   █", "█   █", "█████"),
     'P': ("█████", "█   █", "█████", "█    ", "█    "),
     'E': ("█████", "█    ", "████ ", "█    ", "█████"),
-    'N': ("█   █", "██  █", "█ █ █", "█  ██", "█   █"),
     'S': ("█████", "█    ", "█████", "    █", "█████"),
     'C': ("█████", "█    ", "█    ", "█    ", "█████"),
     'R': ("█████", "█   █", "█████", "█  █ ", "█   █"),
+    'T': ("█████", "  █  ", "  █  ", "  █  ", "  █  "),
+    'U': ("█   █", "█   █", "█   █", "█   █", "█████"),
     'A': ("█████", "█   █", "█████", "█   █", "█   █"),
 }
 
@@ -40,7 +42,7 @@ def _render_logo(word: str):
     return [" ".join(_GLYPHS[ch][row] for ch in word) for row in range(5)]
 
 
-_LOGO_LINES = _render_logo("OPENSCRAPPER")
+_LOGO_LINES = _render_logo("SCRAPESCOUT")
 
 _session_stats = {"scraped": 0}
 
@@ -74,7 +76,7 @@ def _profile_card(profile: dict):
     lines = []
 
     if profile.get('full_name'):
-        lines.append(f"[bold white]{profile['full_name'][:50]}[/bold white]")
+        lines.append(f"[bold white]{escape(profile['full_name'][:50])}[/bold white]")
 
     stats = []
     if profile.get('follower_count'):
@@ -91,21 +93,21 @@ def _profile_card(profile: dict):
             bio = bio.replace(email, '').strip(' |·-,')
         bio = bio[:80] + '...' if len(bio) > 80 else bio
         if bio:
-            lines.append(f"[dim]{bio}[/dim]")
+            lines.append(f"[dim]{escape(bio)}[/dim]")
 
     if email:
-        lines.append(f"[bold {ACCENT}]{email}[/bold {ACCENT}]")
+        lines.append(f"[bold {ACCENT}]{escape(email)}[/bold {ACCENT}]")
 
     if profile.get('website'):
-        lines.append(f"[dim]{profile['website']}[/dim]")
+        lines.append(f"[dim]{escape(profile['website'])}[/dim]")
 
     if profile.get('phone'):
-        lines.append(f"[dim]{profile['phone']}[/dim]")
+        lines.append(f"[dim]{escape(str(profile['phone']))}[/dim]")
 
     username = profile.get('username', '?')
     console.print(Panel(
         "\n".join(lines) if lines else "[dim]No data[/dim]",
-        title=f"[bold white]@{username}[/bold white]",
+        title=f"[bold white]@{escape(username)}[/bold white]",
         title_align="left",
         border_style=ACCENT_DIM,
         box=box.ROUNDED,
@@ -207,7 +209,7 @@ def show_header():
     else:
         proxy_str = "[dim]○ off[/dim]"
 
-    status = f"[dim]github.com/ayushks1ngh/OpenScapper[/dim]  ·  [dim]Proxy:[/dim] {proxy_str}"
+    status = f"[dim]github.com/ayushks1ngh/ScrapeScout[/dim]  ·  [dim]Proxy:[/dim] {proxy_str}"
     if _session_stats["scraped"] > 0:
         status += f"  ·  [dim]Scraped:[/dim] [white]{_session_stats['scraped']}[/white]"
     console.print(status, justify="center")

@@ -54,12 +54,21 @@ def test_404_not_escalated(reset):
 def test_import_error_disables_tier(reset):
     def boom():
         raise ImportError('no scrapling')
-    calls = reset(http=boom, stealth=boom, browser=lambda: (200, GOOD))
+    calls = reset(http=boom, stealth=boom, legacy=lambda: (403, ''), browser=lambda: (200, GOOD))
     assert F.fetch('https://a.com').engine == 'browser'
     assert {'http', 'stealth'} <= F._disabled
     calls.clear()
     F.fetch('https://b.com')
-    assert calls == ['browser']  # disabled tiers skipped on later calls
+    assert calls == ['legacy', 'browser']  # disabled tiers skipped on later calls
+
+
+def test_core_install_without_scrapling_fetchers_uses_plain_http(reset):
+    def boom():
+        raise ImportError('no curl_cffi')
+    calls = reset(http=boom, stealth=boom, browser=boom, legacy=lambda: (200, GOOD))
+    assert F.fetch('https://a.com').engine == 'legacy'
+    assert F.fetch('https://b.com').ok
+    assert calls == ['http', 'legacy', 'legacy']
 
 
 def test_all_fail_returns_last_blocked_result(reset):

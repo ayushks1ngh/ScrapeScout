@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 
 from app import config
+from rich.markup import escape
 from rich.prompt import Prompt, Confirm
 from rich.table import Table
 from rich import box
@@ -13,7 +14,7 @@ from app.cli.ui import (ACCENT, ACCENT_DIM, console, _session_stats, _update_env
 from app.scrapers.stealth import proxy_status
 
 def settings_menu():
-    _platform_header("Settings", "Configure OpenScrapper")
+    _platform_header("Settings", "Configure ScrapeScout")
 
     ps = proxy_status()
     current_proxy = config.env('PROXY')
@@ -21,7 +22,7 @@ def settings_menu():
     proxy_file = config.env('PROXY_FILE')
     delay_min = config.env('DELAY_MIN', '1.0')
     delay_max = config.env('DELAY_MAX', '2.5')
-    li_cookie = os.environ.get('LINKEDIN_COOKIE', '').strip()
+    li_cookie = config.linkedin_cookie()
 
     proxy_str = f"[green]{ps}[/green]" if ps != 'none' else "[red]off[/red]"
     if current_proxy:
@@ -86,8 +87,12 @@ def settings_menu():
 
     elif choice == '4':
         console.print("[white]Testing connection...[/white]")
-        from app.scrapers.stealth import get_proxy
-        px = get_proxy()
+        from app.scrapers.stealth import ProxyUnavailable, get_proxy
+        try:
+            px = get_proxy()
+        except ProxyUnavailable as e:
+            console.print(f"[red]✗ {escape(str(e))}[/red]")
+            return
         if not px:
             console.print("[dim]No proxy configured, testing direct...[/dim]")
             try:

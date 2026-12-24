@@ -3,6 +3,8 @@
 from typing import Any, Dict, List, Tuple
 
 from app.quality.identity import GENERIC_LOCALS
+from app.scrapers.emailguess import GUESSED
+from app.scrapers.utils import as_bool, as_int
 
 INTENT_WORDS = ('coach', 'consultant', 'ceo', 'founder', 'owner', 'entrepreneur', 'agency', 'director',
                 'manager', 'studio', 'clinic', 'business', 'booking', 'inquiries', 'enquiries', 'dm for')
@@ -15,10 +17,18 @@ def _email(lead: Dict[str, Any]) -> Item:
     if not email:
         return ('Email', 0, 'no email found')
     generic = email.split('@')[0] in GENERIC_LOCALS
-    if lead.get('email_verified'):
+    guessed = lead.get('email_source') in GUESSED
+    status = lead.get('email_status') or ('valid' if as_bool(lead.get('email_verified')) else 'unknown')
+    if status == 'invalid':
+        return ('Email', 0, 'mail server says the address does not exist')
+    if status == 'valid' and guessed:
+        return ('Email', 20, 'guessed from the name, mailbox confirmed')
+    if status == 'valid':
         return ('Email', 20 if generic else 30, 'verified inbox' + (' (shared address, e.g. info@)' if generic else ''))
-    if lead.get('email_source') == 'smtp_guess':
+    if guessed:
         return ('Email', 8, 'pattern-guessed, not confirmed')
+    if status == 'catch_all':
+        return ('Email', 10, 'found, but the domain accepts any address')
     return ('Email', 15 if not generic else 10, 'found on the page, not verified')
 
 
@@ -27,7 +37,7 @@ def _phone(lead: Dict[str, Any]) -> Item:
 
 
 def _audience(lead: Dict[str, Any]) -> Item:
-    n = lead.get('follower_count') or 0
+    n = as_int(lead.get('follower_count'))
     if n == 0:
         return ('Audience', 0, 'follower count unknown')
     if 5_000 <= n <= 50_000:
@@ -62,7 +72,7 @@ def _intent(lead: Dict[str, Any]) -> Item:
 
 
 def _trust(lead: Dict[str, Any]) -> Item:
-    return ('Verified account', 5, 'platform-verified') if lead.get('is_verified') else ('Verified account', 0, 'not platform-verified')
+    return ('Verified account', 5, 'platform-verified') if as_bool(lead.get('is_verified')) else ('Verified account', 0, 'not platform-verified')
 
 
 CHECKS = (_email, _phone, _audience, _presence, _complete, _intent, _trust)

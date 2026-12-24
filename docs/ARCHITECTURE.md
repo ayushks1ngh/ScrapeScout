@@ -2,7 +2,7 @@
 
 ## Current state
 ```
-openscrapper.py           entry point: argv handling, main loop, `lead` / `find` subcommands
+scrapescout.py           entry point: argv handling, main loop, `lead` / `find` subcommands
 app/cli/
   ui.py                   console, theme, banner, menu, shared display helpers
   flows.py                per-platform interactive flows, scrape -> enrich -> export loop
@@ -36,7 +36,7 @@ Principles:
 - Everything fetches through `fetch()`; no scraper talks to the network directly.
 - LLM use is optional and last-resort, to control cost and keep the tool usable offline.
 - One lead schema shared by all scrapers and the exporter.
-- `openscrapper.py` shrinks to UI only; logic moves into `app/`.
+- `scrapescout.py` shrinks to UI only; logic moves into `app/`.
 
 ## Phase 3-4 modules
 - `app/lead/`: `detect.py` (URL -> platform/account), `any_url.py` (`lead_from_url`)
@@ -56,13 +56,13 @@ Each platform keeps its existing parser (tier 1). When it returns nothing or an 
 | 1 `primary` | the platform's own parser (regex / embedded JSON) | free |
 | 2 `generic` | structured data on the page: JSON-LD, OpenGraph, `<meta>` | free |
 | 3 `learned` | CSS selectors previously learned for this platform (SQLite) | free |
-| 4 `llm` | ScrapeGraphAI extraction (`ai.py`), only if `OPENSCRAPPER_LLM` is set | paid/slow |
+| 4 `llm` | ScrapeGraphAI extraction (`ai.py`), only if `SCRAPESCOUT_LLM` is set | paid/slow |
 
 Learning: when tier 4 succeeds, `induce` locates each returned value in the DOM and derives a CSS selector for it. Selectors are stored per `(platform, field)` and become tier 3 on the next run, so the LLM is paid for once per layout change, not once per lead.
 
 Modules:
 - `schema.py`: `Lead` fields, `normalize()`, `is_valid()`
-- `cache.py`: SQLite store (selectors + per-run tier stats), default `~/.openscrapper/healing.db` (override `OPENSCRAPPER_HOME`)
+- `cache.py`: SQLite store (selectors + per-run tier stats), default `~/.scrapescout/healing.db` (override `SCRAPESCOUT_HOME`)
 - `generic.py`: tier 2 extractors (stdlib only)
 - `induce.py`: value -> CSS selector
 - `engine.py`: `heal()` orchestration and stats

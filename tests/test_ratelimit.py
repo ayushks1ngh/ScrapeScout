@@ -51,7 +51,7 @@ def test_fetch_retries_429_then_succeeds(monkeypatch, fast_network_politeness):
 def test_retries_are_bounded_then_escalate(monkeypatch):
     F._disabled.clear()
     http_calls, stealth_calls = [], []
-    monkeypatch.setenv('OPENSCRAPPER_RETRIES', '1')
+    monkeypatch.setenv('SCRAPESCOUT_RETRIES', '1')
     monkeypatch.setitem(F._RUNNERS, 'http', runner([503, 503, 503], http_calls))
     monkeypatch.setitem(F._RUNNERS, 'stealth', runner([200], stealth_calls))
     res = F.fetch('https://example.com')

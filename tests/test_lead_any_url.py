@@ -16,7 +16,7 @@ PAGE = '''<html><head><title>Acme Studio</title>
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
-    monkeypatch.setenv('OPENSCRAPPER_HOME', str(tmp_path))
+    monkeypatch.setenv('SCRAPESCOUT_HOME', str(tmp_path))
     monkeypatch.setattr(engine, '_cache', None)
     yield
     if engine._cache:

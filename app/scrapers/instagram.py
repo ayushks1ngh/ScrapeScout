@@ -68,8 +68,12 @@ def scrape_profile_no_login(username: str, max_retries: int = 3) -> Optional[Dic
             if resp.status == 429:
                 raise RuntimeError(RATE_LIMIT_MSG)
             if resp.status != 200:
-                logger.debug("HTTP %s for @%s (attempt %s/%s)", resp.status, username, attempt, max_retries)
-            elif _is_page_not_found(resp.text) or _is_login_wall(resp.url, resp.text):
+                logger.error("Instagram refused the request for @%s (HTTP %s)", username, resp.status)
+                return None  # fetch() has already retried
+            elif _is_page_not_found(resp.text):
+                return None
+            elif _is_login_wall(resp.url, resp.text):
+                logger.error("Instagram asked for a login instead of showing @%s", username)
                 return None
             else:
                 lead = heal('instagram', url, resp.text,

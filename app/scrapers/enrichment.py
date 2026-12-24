@@ -1,8 +1,9 @@
-"""Lead enrichment: find a verified email and phone for a scraped profile.
+"""Lead enrichment: find and check an email and phone for a scraped profile.
 
 Order of evidence: bio text, the lead's own website, a company domain inferred from the
 headline, the naming convention on that domain, links in the bio and (optionally) Hunter.io.
-Every candidate is scored, SMTP-checked, and the best one wins.
+Every candidate is scored and SMTP-checked. An address the person published wins over one found
+elsewhere, and a guessed address is only used when the mail server confirms it.
 """
 
 import logging
@@ -15,7 +16,8 @@ import httpx
 from app.scrapers import contacts, emailguess
 from app.scrapers.ai import ai_enabled, ai_enrich_website
 from app.scrapers.fetch import fetch
-from app.scrapers.stealth import random_delay
+from app.scrapers.stealth import ProxyUnavailable, random_delay
+from app.scrapers.utils import as_bool, as_int
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +41,7 @@ class LeadEnricher:
     def enrich_lead(self, lead_data: Dict) -> Dict:
         lead = lead_data.copy()
         name = lead_data.get('full_name')
-        website = lead_data.get('website', '')
+        website = lead_data.get('website') or ''
         candidates: List[Tuple[str, str]] = []  # (email, source)
 
         def absorb(info: Dict, source: str) -> None:
@@ -48,7 +50,10 @@ class LeadEnricher:
             if info.get('phone') and not lead.get('phone'):
                 lead['phone'] = info['phone']
 
-        bio = lead_data.get('bio', '')
+        if lead_data.get('email') and self._is_valid_email(lead_data['email']):
+            candidates.append((lead_data['email'], 'profile'))
+
+        bio = lead_data.get('bio') or ''
         found = self._extract_from_text(bio)
         if found['email']:
             candidates.append((found['email'], 'bio'))
@@ -82,7 +87,7 @@ class LeadEnricher:
             if not candidates:
                 for guess in self._generate_email_candidates(name, work_site)[:5]:
                     check = self._verify_email_smtp(guess)
-                    if check['exists'] and not check['accept_all']:
+                    if check['status'] == 'valid':
                         candidates.append((guess, 'smtp_guess'))
                         break
 
@@ -97,9 +102,13 @@ class LeadEnricher:
         best = self._best_candidate(candidates, len(site_emails))
         if best:
             lead.update(email=best['email'], email_score=best['score'],
-                        email_source=best['source'], email_verified=best['verified'])
+                        email_source=best['source'], email_verified=best['verified'],
+                        email_status=best['status'], email_status_reason=best['reason'],
+                        email_checked_at=best['checked_at'])
         elif name and work_site:
-            lead['possible_emails'] = self._generate_email_candidates(name, work_site)
+            guesses = [email for email, source in candidates if source in emailguess.GUESSED]
+            guesses += self._generate_email_candidates(name, work_site)
+            lead['possible_emails'] = list(dict.fromkeys(guesses))
 
         lead['lead_score'] = self._calculate_lead_score(lead)
         return lead
@@ -119,21 +128,28 @@ class LeadEnricher:
     # ---- steps -------------------------------------------------------------
 
     def _best_candidate(self, candidates: List[Tuple[str, str]], site_email_count: int) -> Optional[Dict]:
+        def rank(c: Dict) -> tuple:
+            return (c['status'] != 'invalid', c['source'] in emailguess.PUBLISHED_BY_PERSON, c['score'])
+
         seen, best = set(), None
         for email, source in candidates:
             if email.lower() in seen:
                 continue
             seen.add(email.lower())
             scored = emailguess.score_email(email, source, site_email_count)
-            if best is None or scored['score'] > best['score']:
+            if source in emailguess.GUESSED and scored['status'] != 'valid':
+                continue
+            if best is None or rank(scored) > rank(best):
                 best = scored
         return best
 
     def _fetch_page(self, url: str) -> Optional[str]:
         try:
-            res = fetch(url, timeout=15)
+            res = fetch(url, timeout=15, public_only=True)  # the link came from a stranger's profile
             if res and res.ok:
                 return res.text
+        except ProxyUnavailable:
+            raise
         except Exception as exc:
             logger.debug("Error fetching %s: %s", url, exc)
         return None
@@ -188,16 +204,16 @@ class LeadEnricher:
 
     def _calculate_lead_score(self, lead: Dict) -> int:
         score = 0
-        if lead.get('email'):
+        if lead.get('email') and lead.get('email_status') != 'invalid':
             score += 30 + (5 if lead.get('email_source') == 'hunter.io' else 0)
         if lead.get('phone'):
             score += 30
-        if lead.get('is_verified'):
+        if as_bool(lead.get('is_verified')):
             score += 10
         if lead.get('website'):
             score += 10
 
-        followers = lead.get('follower_count', 0)
+        followers = as_int(lead.get('follower_count'))
         if 5000 <= followers <= 50000:
             score += 15
         elif 1000 <= followers <= 100000:

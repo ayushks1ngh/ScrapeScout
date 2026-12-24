@@ -1,6 +1,7 @@
 """Smart scrape, find, any-URL lead and health report flows."""
 
 
+from rich.markup import escape
 from rich.prompt import Prompt, Confirm
 from rich.table import Table
 from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, MofNCompleteColumn
@@ -13,9 +14,9 @@ def smart_scrape_interactive():
 
     _platform_header("Smart Scrape", f"engine: {engine_mode()}  |  LLM: {llm_name() or 'off'}")
     if not ai_enabled():
-        console.print("[yellow]No LLM configured.[/yellow] Set [bold]OPENSCRAPPER_LLM[/bold] in .env, e.g.")
-        console.print("  [dim]OPENSCRAPPER_LLM=ollama/llama3.2[/dim]  (local, free)")
-        console.print("  [dim]OPENSCRAPPER_LLM=openai/gpt-4o-mini[/dim] + [dim]OPENSCRAPPER_LLM_KEY=...[/dim]")
+        console.print("[yellow]No LLM configured.[/yellow] Set [bold]SCRAPESCOUT_LLM[/bold] in .env, e.g.")
+        console.print("  [dim]SCRAPESCOUT_LLM=ollama/llama3.2[/dim]  (local, free)")
+        console.print("  [dim]SCRAPESCOUT_LLM=openai/gpt-4o-mini[/dim] + [dim]SCRAPESCOUT_LLM_KEY=...[/dim]")
         return
 
     url = Prompt.ask(f"[{ACCENT}]URL[/{ACCENT}]").strip()
@@ -30,7 +31,7 @@ def smart_scrape_interactive():
         console.print("[red]✗ Nothing extracted (blocked page, LLM unreachable, or empty result).[/red]")
         return
     import json
-    console.print(json.dumps(result, indent=2, ensure_ascii=False))
+    console.print(json.dumps(result, indent=2, ensure_ascii=False), markup=False)
 
 
 def _lead_json(url: str):
@@ -48,8 +49,8 @@ def _show_plan(plan):
         lo = f"{plan.min_followers:,}" if plan.min_followers is not None else "0"
         hi = f"{plan.max_followers:,}" if plan.max_followers is not None else "any"
         rng = f"{lo} to {hi}"
-    console.print(f"  [dim]looking for[/dim]  {plan.terms or '(anything)'}")
-    console.print(f"  [dim]location   [/dim]  {plan.location or 'any'}")
+    console.print(f"  [dim]looking for[/dim]  {escape(plan.terms or '(anything)')}")
+    console.print(f"  [dim]location   [/dim]  {escape(plan.location or 'any')}")
     console.print(f"  [dim]platforms  [/dim]  {', '.join(plan.platforms)}")
     console.print(f"  [dim]followers  [/dim]  {rng or 'any'}")
     console.print()
@@ -80,9 +81,16 @@ def _run_find(query: str, limit: int, confirm: bool = True):
     leads, st = out['leads'], out['stats']
     console.print(f"[dim]{st['discovered']} found · {st['scraped']} scraped · {st['filtered_out']} outside "
                   f"follower range · {st['merged']} duplicates merged · {st['failed']} failed[/dim]")
+    problems = out['search_problems']
+    for platform, why in problems.items():
+        console.print(f"[yellow]! {platform}: {escape(why)}[/yellow]")
     if not leads:
-        console.print("[yellow]No leads. The search engine may be blocking requests; try again later "
-                      "or loosen the query.[/yellow]")
+        if problems:
+            console.print("[yellow]No leads, because the search did not work. Try again later.[/yellow]")
+        elif not st['discovered']:
+            console.print("[yellow]The search worked but found no profiles. Try a looser query.[/yellow]")
+        else:
+            console.print("[yellow]Profiles were found, but none could be scraped within your limits.[/yellow]")
         return None
     table = Table(box=None, padding=(0, 2), pad_edge=False)
     for col in ("Score", "Platforms", "Name", "Followers", "Email"):
@@ -90,9 +98,9 @@ def _run_find(query: str, limit: int, confirm: bool = True):
     for l in leads[:15]:
         table.add_row(str(l.get('quality_score', l.get('lead_score', 0))),
                       ', '.join(l.get('platforms') or [l.get('platform', '')]),
-                      (l.get('full_name') or l.get('username') or '')[:28],
+                      escape((l.get('full_name') or l.get('username') or '')[:28]),
                       f"{l.get('total_reach', l.get('follower_count', 0)):,}" + ("?" if l.get('followers_unknown') else ""),
-                      l.get('email', '') or "-")
+                      escape(l.get('email') or "-"))
     console.print(table)
     console.print("[dim]Score reasons are in the score_explain column of the CSV.[/dim]")
     path = export_csv(leads)
@@ -120,7 +128,7 @@ def lead_from_url_interactive():
         console.print("[red]✗ No lead found (blocked page, nothing person-like on it, or not found).[/red]")
         return
     console.print(f"[dim]source: {res.source}  |  tier: {res.tier}[/dim]")
-    console.print(out)
+    console.print(out, markup=False)
 
 
 def scraper_health_interactive():
@@ -146,6 +154,6 @@ def scraper_health_interactive():
     console.print(table)
     console.print()
     console.print("[dim]healing = own parser failing, backup tiers serving leads. "
-                  "broken = nothing worked. Set OPENSCRAPPER_LLM to let the LLM tier repair broken platforms.[/dim]")
+                  "broken = nothing worked. Set SCRAPESCOUT_LLM to let the LLM tier repair broken platforms.[/dim]")
 
 

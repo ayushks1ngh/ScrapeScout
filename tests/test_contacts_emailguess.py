@@ -27,11 +27,16 @@ def test_company_names_from_headline():
     assert 'Acme Labs' in names
 
 
+def _check(status):
+    return lambda e: {'status': status, 'reason': '', 'checked_at': ''}
+
+
 def test_score_email_pattern_bonus_and_cap(monkeypatch):
-    monkeypatch.setattr(emailguess, 'verify_smtp',
-                        lambda e: {'exists': True, 'accept_all': False, 'score': 90})
+    monkeypatch.setattr(emailguess, 'verify_smtp', _check('valid'))
     assert emailguess.score_email('a@b.io', 'pattern', 3)['score'] == 65
     assert emailguess.score_email('a@b.io', 'bio')['score'] == 100
-    monkeypatch.setattr(emailguess, 'verify_smtp',
-                        lambda e: {'exists': False, 'accept_all': True, 'score': 30})
-    assert emailguess.score_email('a@b.io', 'website')['score'] == 50
+    monkeypatch.setattr(emailguess, 'verify_smtp', _check('catch_all'))
+    s = emailguess.score_email('a@b.io', 'website')
+    assert s['score'] == 50 and s['verified'] is False
+    monkeypatch.setattr(emailguess, 'verify_smtp', _check('invalid'))
+    assert emailguess.score_email('a@b.io', 'bio')['score'] == 0

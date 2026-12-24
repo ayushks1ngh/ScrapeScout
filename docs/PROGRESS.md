@@ -2,6 +2,13 @@
 
 Newest first. One entry per work session: what changed, what's next, blockers.
 
+## 2026-12-24
+- Renamed to ScrapeScout (D-007).
+- Fixed: a core install could not fetch pages; CSV export, `find` with Linktree leads and brackets in a bio could lose a finished batch; exports could contain live spreadsheet formulas; "1.2M" was read as 12; the LinkedIn cookie saved in Settings was never used; `.env` is now owner-only once saved from Settings.
+- Emails now carry a status (`valid`, `invalid`, `catch_all`, `unknown`) with a reason and time. Unconfirmed guesses go to `possible_emails`.
+- Links found in scraped data can no longer reach private addresses, and are only read over plain HTTP, not in a browser. A configured proxy that cannot be used stops the run. Blocks, login walls and search failures are shown with a reason. A 401 or 429 no longer escalates to a browser. A new release no longer forces an exit.
+- **Next:** search parser, false merges, field-level validity. Still no live run.
+
 ## 2026-11-05
 - Logging (rotating file, redaction), packaging (`pip install .` verified in a clean venv, `openscrapper` command, `.env` resolved to the checkout or `~/.openscrapper`), CLI moved into `cli()`. 165 tests.
 - Decided: first OpenScrapper release is `2.0.0` (set in `app/__init__.py`).

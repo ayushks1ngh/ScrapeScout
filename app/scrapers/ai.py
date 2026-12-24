@@ -1,15 +1,15 @@
 """
 AI extraction layer (ScrapeGraphAI), optional and off by default.
 
-Enable by setting OPENSCRAPPER_LLM in .env (or Settings > AI):
+Enable by setting SCRAPESCOUT_LLM in .env (or Settings > AI):
 
-    OPENSCRAPPER_LLM=ollama/llama3.2            local, free (needs Ollama running)
-    OPENSCRAPPER_LLM=openai/gpt-4o-mini         hosted (needs OPENSCRAPPER_LLM_KEY)
-    OPENSCRAPPER_LLM=anthropic/claude-haiku-5-5 hosted (needs OPENSCRAPPER_LLM_KEY)
-    OPENSCRAPPER_LLM_KEY=...                    API key for hosted providers
-    OPENSCRAPPER_LLM_URL=http://localhost:11434 optional base URL (Ollama / proxies)
+    SCRAPESCOUT_LLM=ollama/llama3.2            local, free (needs Ollama running)
+    SCRAPESCOUT_LLM=openai/gpt-4o-mini         hosted (needs SCRAPESCOUT_LLM_KEY)
+    SCRAPESCOUT_LLM=anthropic/claude-haiku-5-5 hosted (needs SCRAPESCOUT_LLM_KEY)
+    SCRAPESCOUT_LLM_KEY=...                    API key for hosted providers
+    SCRAPESCOUT_LLM_URL=http://localhost:11434 optional base URL (Ollama / proxies)
 
-Pages are fetched with OpenScrapper's own anti-block engine (fetch.py), then handed
+Pages are fetched with ScrapeScout's own anti-block engine (fetch.py), then handed
 to ScrapeGraphAI as a local HTML file, so extraction works on pages a plain
 ScrapeGraphAI fetch would be blocked on.
 """
@@ -56,7 +56,7 @@ def _config() -> Dict:
     return {'llm': llm, 'verbose': False, 'headless': True}
 
 
-def ai_extract(url: str, prompt: str = CONTACT_PROMPT) -> Optional[Dict]:
+def ai_extract(url: str, prompt: str = CONTACT_PROMPT, public_only: bool = False) -> Optional[Dict]:
     """Fetch `url` and extract what `prompt` asks for. None if AI is off or it fails."""
     if not ai_enabled():
         return None
@@ -66,7 +66,7 @@ def ai_extract(url: str, prompt: str = CONTACT_PROMPT) -> Optional[Dict]:
         logger.debug("scrapegraphai not installed")
         return None
 
-    res = fetch(url)
+    res = fetch(url, public_only=public_only)
     if not res or not res.ok:
         return None
 
@@ -89,7 +89,7 @@ def ai_extract(url: str, prompt: str = CONTACT_PROMPT) -> Optional[Dict]:
 
 def ai_enrich_website(url: str) -> Dict:
     """Contact details from a lead's website via the LLM. Empty dict if unavailable."""
-    data = ai_extract(url) or {}
+    data = ai_extract(url, public_only=True) or {}
     content = data.get('content') if isinstance(data.get('content'), dict) else data
     clean = {}
     for k in ('name', 'company', 'role', 'email', 'phone', 'location'):

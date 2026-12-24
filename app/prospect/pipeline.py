@@ -1,13 +1,12 @@
 """discover -> scrape -> enrich -> filter -> rank -> export."""
 
-import csv
 import logging
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+from app.export import write_csv
 from app.lead.detect import Detected
 from app.prospect.discover import discover as _discover
 from app.prospect.query import SearchPlan
@@ -17,7 +16,8 @@ from app.quality.merge import dedupe
 logger = logging.getLogger(__name__)
 
 CSV_FIELDS = ['quality_score', 'score_explain', 'platform', 'platforms', 'username', 'full_name', 'email',
-              'email_verified', 'phone', 'follower_count', 'total_reach', 'website', 'bio', 'profile_url',
+              'email_status', 'email_status_reason', 'email_source', 'email_checked_at', 'email_verified',
+              'possible_emails', 'phone', 'follower_count', 'total_reach', 'website', 'bio', 'profile_url',
               'followers_unknown', 'lead_score']
 
 
@@ -53,7 +53,7 @@ def run(plan: SearchPlan, per_platform: int = 10, workers: int = 3,
         scrape_fn: Callable[[Detected], Optional[Dict[str, Any]]] = _default_scrape,
         enrich_fn: Callable[[Dict[str, Any]], Dict[str, Any]] = _default_enrich,
         on_progress: Optional[Callable[[str, int, int], None]] = None) -> Dict[str, Any]:
-    """Returns {'leads': ranked list, 'stats': {...}}. Individual failures never abort the run."""
+    """Returns {'leads': ranked list, 'stats': {...}, 'search_problems': {platform: why}}. Individual failures never abort the run."""
     found = discover_fn(plan, per_platform=per_platform)
     candidates = [d for ds in found.values() for d in ds]
     stats = {'discovered': len(candidates), 'scraped': 0, 'enriched': 0, 'filtered_out': 0, 'failed': 0,
@@ -100,16 +100,10 @@ def run(plan: SearchPlan, per_platform: int = 10, workers: int = 3,
 
     unique = dedupe(leads)
     stats['merged'] = len(leads) - len(unique)
-    return {'leads': rank([scoring.apply(l) for l in unique]), 'stats': stats}
+    return {'leads': rank([scoring.apply(l) for l in unique]), 'stats': stats,
+            'search_problems': getattr(found, 'problems', {})}
 
 
 def export_csv(leads: List[Dict[str, Any]], path: Optional[str] = None) -> str:
     path = path or f"prospects_{time.strftime('%Y%m%d_%H%M%S')}.csv"
-    with open(Path(path), 'w', newline='', encoding='utf-8') as f:
-        w = csv.DictWriter(f, fieldnames=CSV_FIELDS, extrasaction='ignore')
-        w.writeheader()
-        for lead in leads:
-            row = dict(lead)
-            row['platforms'] = ', '.join(lead.get('platforms') or [])
-            w.writerow(row)
-    return str(path)
+    return write_csv(path, leads, CSV_FIELDS)

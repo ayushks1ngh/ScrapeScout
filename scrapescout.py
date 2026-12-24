@@ -19,14 +19,14 @@ _args = [a for a in sys.argv[1:] if a not in ('--verbose', '-V')]
 if _args:
     arg = _args[0].lower()
     if arg in ('--version', '-v', 'version'):
-        print(f"OpenScrapper v{__version__}")
+        print(f"ScrapeScout v{__version__}")
         sys.exit(0)
     elif arg in ('--help', '-h', 'help'):
-        print(f"OpenScrapper v{__version__} - Social media lead generation tool")
+        print(f"ScrapeScout v{__version__} - Social media lead generation tool")
         print()
-        print("Usage: python openscrapper.py [options]")
-        print("       python openscrapper.py lead <url>   Print a lead (JSON) for any profile or page")
-        print('       python openscrapper.py find "<query>" [--limit N]   Describe the leads you want')
+        print("Usage: python scrapescout.py [options]")
+        print("       python scrapescout.py lead <url>   Print a lead (JSON) for any profile or page")
+        print('       python scrapescout.py find "<query>" [--limit N]   Describe the leads you want')
         print()
         print("Options:")
         print("  --version, -v    Show version")
@@ -54,6 +54,8 @@ from app.cli.settings import settings_menu, view_exports  # noqa: E402
 from app.cli.smart import (  # noqa: E402
     smart_scrape_interactive, _lead_json, _run_find, find_leads_interactive,
     lead_from_url_interactive, scraper_health_interactive)
+from app.scrapers.stealth import ProxyUnavailable  # noqa: E402
+from rich.markup import escape  # noqa: E402
 from rich.panel import Panel  # noqa: E402
 from rich.prompt import Prompt  # noqa: E402
 from rich.rule import Rule  # noqa: E402
@@ -69,15 +71,14 @@ def main():
     if latest:
         console.print()
         console.print(Panel(
-            f"[bold white]OpenScrapper v{latest} is available.[/bold white]\n"
-            f"[dim]You are running v{__version__}. Please update before continuing.[/dim]\n\n"
-            f"[{ACCENT}]git pull origin main[/{ACCENT}]  [dim]or visit[/dim]  [{ACCENT}]github.com/ayushks1ngh/OpenScapper[/{ACCENT}]",
+            f"[bold white]ScrapeScout v{latest} is available.[/bold white]\n"
+            f"[dim]You are running v{__version__}. You can keep using it and update when it suits you.[/dim]\n\n"
+            f"[{ACCENT}]git pull origin main[/{ACCENT}]  [dim]or visit[/dim]  [{ACCENT}]github.com/ayushks1ngh/ScrapeScout[/{ACCENT}]",
             border_style=ACCENT,
-            title="[bold white]Update Required[/bold white]",
+            title="[bold white]Update available[/bold white]",
             padding=(1, 3),
         ))
         console.print()
-        sys.exit(1)
 
     while True:
         show_menu()
@@ -95,8 +96,8 @@ def main():
                 console.print()
                 console.print(Rule(style=ACCENT_DIM))
                 console.print(
-                    f"  [bold {ACCENT}]Thanks for using OpenScrapper[/bold {ACCENT}]  "
-                    "[dim]★ github.com/ayushks1ngh/OpenScapper[/dim]"
+                    f"  [bold {ACCENT}]Thanks for using ScrapeScout[/bold {ACCENT}]  "
+                    "[dim]★ github.com/ayushks1ngh/ScrapeScout[/dim]"
                 )
                 console.print()
                 break
@@ -145,14 +146,22 @@ def main():
             console.print("\n[yellow]No more input, exiting.[/yellow]")
             break
         except Exception as e:
-            console.print(f"\n[red]✗ Error: {e}[/red]")
+            console.print(f"\n[red]✗ Error: {escape(str(e))}[/red]")
 
 
 def cli():
-    """Entry point: `openscrapper`, `python openscrapper.py`."""
+    """Entry point: `scrapescout`, `python scrapescout.py`."""
+    try:
+        _run()
+    except ProxyUnavailable as exc:
+        print(exc, file=sys.stderr)
+        sys.exit(1)
+
+
+def _run():
     if _args and _args[0].lower() == 'lead':
         if len(_args) < 2:
-            print("Usage: python openscrapper.py lead <url>")
+            print("Usage: python scrapescout.py lead <url>")
             sys.exit(2)
         _out, _res = _lead_json(_args[1])
         if not _out:
@@ -172,7 +181,7 @@ def cli():
                 sys.exit(2)
             del _rest[_i:_i + 2]
         if not _rest:
-            print('Usage: python openscrapper.py find "<query>" [--limit N]')
+            print('Usage: python scrapescout.py find "<query>" [--limit N]')
             sys.exit(2)
         sys.exit(0 if _run_find(' '.join(_rest), _limit, confirm=False) else 1)
     main()

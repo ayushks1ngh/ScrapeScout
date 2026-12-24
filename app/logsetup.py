@@ -3,13 +3,14 @@
 import json
 import logging
 import re
+from contextlib import contextmanager
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
-from typing import Optional
+from typing import Iterator, List, Optional
 
 from app import config
 
-_OURS = '_openscrapper_handler'
+_OURS = '_scrapescout_handler'
 _REDACTIONS = [
     (re.compile(r'(://)[^/@\s:]+:[^/@\s]+@'), r'\1***@'),                       # proxy / url credentials
     (re.compile(r'(li_at=)[^;\s]+', re.I), r'\1***'),                           # LinkedIn cookie
@@ -43,7 +44,7 @@ class JsonFormatter(logging.Formatter):
 def log_path() -> Path:
     d = config.home() / 'logs'
     d.mkdir(parents=True, exist_ok=True)
-    return d / 'openscrapper.log'
+    return d / 'scrapescout.log'
 
 
 def setup_logging(verbose: bool = False, log_file: Optional[Path] = None,
@@ -80,3 +81,32 @@ def setup_logging(verbose: bool = False, log_file: Optional[Path] = None,
     except OSError:
         path = None  # read-only home etc.: console logging still works
     return path
+
+
+class _Collector(logging.Handler):
+    def __init__(self, into: List[str]):
+        super().__init__(logging.WARNING)
+        self.into = into
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.into.append(redact(record.getMessage()))
+
+
+@contextmanager
+def captured_problems(quiet: bool = True) -> Iterator[List[str]]:
+    """Collect the app's warnings and errors so a screen can show them. The log file still gets them;
+    `quiet` keeps them from also being printed raw on the console."""
+    problems: List[str] = []
+    collector, app_logger = _Collector(problems), logging.getLogger('app')
+    muted = [h for h in logging.getLogger().handlers
+             if getattr(h, _OURS, False) and not isinstance(h, logging.FileHandler)] if quiet else []
+    levels = [h.level for h in muted]
+    app_logger.addHandler(collector)
+    for h in muted:
+        h.setLevel(logging.CRITICAL + 1)
+    try:
+        yield problems
+    finally:
+        app_logger.removeHandler(collector)
+        for h, level in zip(muted, levels):
+            h.setLevel(level)

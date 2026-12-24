@@ -1,11 +1,11 @@
 """LinkedIn profiles through the logged-in Voyager API (needs an li_at session cookie)."""
 
 import logging
-import os
 from typing import Dict, Optional, Tuple
 
 import httpx
 
+from app.config import linkedin_cookie
 from app.scrapers.utils import extract_email
 
 logger = logging.getLogger(__name__)
@@ -17,7 +17,7 @@ _session: Dict[str, object] = {}  # holds 'client' and 'csrf' once logged in
 
 
 def _get_li_cookie() -> Optional[str]:
-    cookie = os.environ.get('LINKEDIN_COOKIE', '').strip()
+    cookie = linkedin_cookie()
     if cookie and len(cookie) < 50:
         logger.warning("LinkedIn cookie looks too short; it may be invalid")
     return cookie or None

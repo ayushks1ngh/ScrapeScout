@@ -8,10 +8,11 @@ back clean:
     stealth  Scrapling StealthyFetcher   real browser, anti-bot/Cloudflare handling
     browser  plain Playwright       fallback when the stealth browser can't launch
 
-Choose with OPENSCRAPPER_ENGINE (legacy SCOUT_ENGINE also works) (or the `mode=` argument):
+Choose with SCRAPESCOUT_ENGINE (or the `mode=` argument):
     auto (default) | http | stealth | browser | legacy
 
-`legacy` uses plain httpx (the old behaviour). Tiers that fail to start are
+`legacy` uses plain httpx. In auto mode it stands in for the `http` tier when Scrapling's
+fetchers are not installed, so a core install can still read ordinary pages. Tiers that fail to start are
 disabled for the rest of the session so one broken browser doesn't slow every
 request. Every result exposes `.page`, a Scrapling Selector, for CSS/XPath.
 """
@@ -23,8 +24,9 @@ from typing import Optional
 from urllib.parse import urlparse
 
 from app import ratelimit
+from app.netguard import PrivateAddress, require_public
 from app.config import env, number
-from app.scrapers.stealth import get_httpx_proxy, random_user_agent
+from app.scrapers.stealth import ProxyUnavailable, get_httpx_proxy, random_user_agent
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +35,7 @@ RETRY_STATUSES = {429, 500, 502, 503, 504}
 _disabled = set()
 
 BLOCK_STATUSES = {401, 403, 429, 503}
+FINAL_STATUSES = {401, 404, 429}  # a heavier browser would not be a fair answer to these
 BLOCK_MARKERS = (
     'just a moment', 'attention required', 'cf-chl', 'challenge-platform',
     'verify you are human', 'captcha', 'access denied', 'unusual traffic',
@@ -55,6 +58,10 @@ class FetchResult:
         return self.status == 200 and bool(self.text)
 
     @property
+    def blocked(self) -> bool:
+        return _looks_blocked(self.status, self.text)
+
+    @property
     def page(self):
         """Scrapling Selector over the HTML (css/xpath/get_all_text...)."""
         from scrapling import Selector
@@ -75,10 +82,11 @@ def _quiet():
     logging.getLogger('scrapling').setLevel(logging.WARNING)
 
 
-def _http(url, timeout, headers):
+def _http(url, timeout, headers, public_only=False):
     from scrapling.fetchers import Fetcher
     _quiet()
-    kw = dict(timeout=timeout, impersonate='chrome', stealthy_headers=True, follow_redirects=True)
+    kw = dict(timeout=timeout, impersonate='chrome', stealthy_headers=True,
+              follow_redirects='safe' if public_only else True)
     proxy = get_httpx_proxy()
     if proxy:
         kw['proxy'] = proxy
@@ -117,12 +125,16 @@ def _browser(url, timeout, headers):
             b.close()
 
 
-def _legacy(url, timeout, headers):
+def _legacy(url, timeout, headers, public_only=False):
     import httpx
+    # httpx runs this hook before every request, so redirects are checked too
+    hooks = {'request': [lambda request: require_public(str(request.url))]} if public_only else {}
     h = {'User-Agent': random_user_agent()}
     h.update(headers or {})
-    r = httpx.get(url, timeout=timeout, headers=h, follow_redirects=True, proxy=get_httpx_proxy())
-    return r.status_code, r.text
+    with httpx.Client(timeout=timeout, headers=h, follow_redirects=True, proxy=get_httpx_proxy(),
+                      event_hooks=hooks) as client:
+        r = client.get(url)
+        return r.status_code, r.text
 
 
 _RUNNERS = {'http': _http, 'stealth': _stealth, 'browser': _browser, 'legacy': _legacy}
@@ -136,7 +148,7 @@ def engine_mode() -> str:
 _throttle = ratelimit.HostThrottle()
 
 
-def _run_tier(tier, url, timeout, headers):
+def _run_tier(tier, url, timeout, headers, public_only=False):
     """One tier, politely: wait for the host, retry rate-limit/server errors with backoff."""
     _throttle.min_interval = number('HOST_DELAY', 0.3)
     retries = int(number('RETRIES', 2))
@@ -144,7 +156,11 @@ def _run_tier(tier, url, timeout, headers):
     attempt = 0
     while True:
         _throttle.wait(host)
-        status, text = _RUNNERS[tier](url, timeout, headers)
+        if public_only:
+            require_public(url)
+            status, text = _RUNNERS[tier](url, timeout, headers, public_only=True)
+        else:
+            status, text = _RUNNERS[tier](url, timeout, headers)
         if status not in RETRY_STATUSES or attempt >= retries:
             return status, text
         attempt += 1
@@ -154,10 +170,14 @@ def _run_tier(tier, url, timeout, headers):
 
 
 def fetch(url: str, mode: Optional[str] = None, timeout: int = 20,
-          headers: Optional[dict] = None, min_tier: Optional[str] = None) -> Optional[FetchResult]:
+          headers: Optional[dict] = None, min_tier: Optional[str] = None,
+          public_only: bool = False) -> Optional[FetchResult]:
     """Fetch `url`, escalating tiers in auto mode. Returns None if nothing worked.
 
-    A 404 is returned as-is (not escalated) so callers can treat it as "not found".
+    A 404, 401 or 429 is returned as-is: the page is missing, needs a login, or asks us to slow down.
+    `public_only` is for links found in scraped data: private addresses are refused, and the browser
+    tiers are skipped because their redirects and scripts cannot be checked.
+    Raises ProxyUnavailable when a proxy is configured but none can be used.
     `min_tier` skips cheaper tiers, for sites known to need a browser.
     """
     if not url.startswith('http'):
@@ -171,15 +191,28 @@ def fetch(url: str, mode: Optional[str] = None, timeout: int = 20,
     else:
         ladder = [mode]
 
+    if public_only:
+        ladder = [t for t in ladder if t in ('http', 'legacy')] or ['http', 'legacy']
+
     last = None
-    for tier in ladder:
+    while ladder:
+        tier = ladder.pop(0)
         if tier in _disabled:
+            if mode == 'auto' and tier == 'http':
+                ladder.insert(0, 'legacy')
             continue
         try:
-            status, text = _run_tier(tier, url, timeout, headers)
+            status, text = _run_tier(tier, url, timeout, headers, public_only)
+        except ProxyUnavailable:
+            raise
+        except PrivateAddress as e:
+            logger.warning("Skipped a scraped link: %s", e)
+            return None
         except ImportError as e:
             logger.debug(f"{tier} tier unavailable ({e}); disabling")
             _disabled.add(tier)
+            if mode == 'auto' and tier == 'http':
+                ladder.insert(0, 'legacy')
             continue
         except Exception as e:
             logger.debug(f"{tier} tier failed for {url}: {str(e).splitlines()[0][:120]}")
@@ -189,7 +222,7 @@ def fetch(url: str, mode: Optional[str] = None, timeout: int = 20,
 
         result = FetchResult(url=url, status=status, text=text or '', engine=tier)
         last = result
-        if status == 404 or not _looks_blocked(status, text):
+        if status in FINAL_STATUSES or not _looks_blocked(status, text):
             return result
         logger.debug(f"{tier} tier blocked on {url} (HTTP {status}); escalating")
 
