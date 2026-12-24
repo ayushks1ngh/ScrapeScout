@@ -1,7 +1,7 @@
 """Twitch channels via the public GraphQL endpoint (no login)."""
 
 import logging
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
 import requests
 
@@ -82,3 +82,19 @@ def _format_profile(data: dict, username: str) -> Dict:
         'website': own_website(links),
         'profile_url': f'https://twitch.tv/{login}',
     }
+
+
+_SEARCH = """
+query Search($text: String!, $first: Int!) {
+  searchUsers(userQuery: $text, first: $first) { edges { node { login } } }
+}
+"""
+
+
+def search_channels(text: str, limit: int = 10) -> List[str]:
+    """Channel names matching the text. Raises requests' RequestException when Twitch does not answer."""
+    resp = _post({'query': _SEARCH, 'variables': {'text': text, 'first': min(max(limit, 1), 50)}},
+                 {'Client-ID': CLIENT_ID, 'User-Agent': random_user_agent(), 'Accept': 'application/json'})
+    resp.raise_for_status()
+    edges = ((resp.json().get('data') or {}).get('searchUsers') or {}).get('edges') or []
+    return [e['node']['login'] for e in edges if (e.get('node') or {}).get('login')]

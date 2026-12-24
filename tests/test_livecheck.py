@@ -19,7 +19,12 @@ def test_search_engines_are_checked_one_by_one(monkeypatch):
     def refuse(q):
         raise engines.SearchBlocked('robot check')
     monkeypatch.setattr(engines, 'configured', lambda: {'brave': lambda q: ['https://a.com'], 'duckduckgo': refuse})
-    assert [(c.name, c.status) for c in livecheck.check_search()] == [('search: brave', 'working'), ('search: duckduckgo', 'failed')]
+    from app.prospect import places
+    monkeypatch.setattr(places, 'find', lambda plan, limit: [{'website': 'https://a.com'}, {'website': ''}])
+    checks = livecheck.check_search()
+    assert [(c.name, c.status) for c in checks] == [('search: brave', 'working'), ('search: duckduckgo', 'failed'),
+                                                    ('openstreetmap', 'working')]
+    assert checks[-1].detail == '2 businesses, 1 with a website'
 
 
 def test_every_account_has_a_scraper():

@@ -7,18 +7,22 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, List, Optional
 
 from app.export import write_csv
-from app.lead.detect import Detected
+from app.config import number
+from app.lead.detect import Detected, detect
 from app.prospect.discover import discover as _discover
 from app.prospect.query import SearchPlan
 from app.quality import scoring
-from app.quality.merge import dedupe
+from app.quality.merge import dedupe, merge
+from app.store import Store, key_of
 
 logger = logging.getLogger(__name__)
 
+MAX_PROFILES = 2   # social profiles opened per business
+
 CSV_FIELDS = ['quality_score', 'score_explain', 'platform', 'platforms', 'username', 'full_name', 'email',
               'email_status', 'email_status_reason', 'email_source', 'email_url', 'email_checked_at', 'email_verified',
-              'possible_emails', 'phone', 'phone_source', 'phone_url', 'follower_count', 'total_reach', 'website', 'bio', 'profile_url',
-              'followers_unknown', 'lead_score', 'possible_duplicate_of']
+              'possible_emails', 'phone', 'phone_source', 'phone_url', 'follower_count', 'total_reach', 'website', 'address', 'socials', 'bio', 'profile_url',
+              'followers_unknown', 'lead_score', 'possible_duplicate_of', 'data_credit']
 
 
 def _default_scrape(d: Detected) -> Optional[Dict[str, Any]]:
@@ -48,44 +52,104 @@ def rank(leads: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                                         -(l.get('follower_count') or 0), l.get('username') or ''))
 
 
+def _with_profiles(business: Dict[str, Any], plan: SearchPlan, scrape_fn) -> Dict[str, Any]:
+    """Add the social profiles a business lists on the map or its own website."""
+    group = [business]
+    for platform, url in (business.get('socials') or {}).items():
+        d = detect(url) if platform in plan.platforms and isinstance(url, str) else None
+        if d and len(group) <= MAX_PROFILES:
+            try:
+                profile = scrape_fn(d)
+            except Exception as e:
+                logger.debug(f"scrape failed for {d.url}: {e}")
+                continue
+            if profile:
+                group.append({**profile, 'platform': profile.get('platform') or d.platform})
+    if len(group) == 1:
+        return business
+    joined = merge(group)
+    joined['full_name'] = business.get('full_name') or joined.get('full_name')
+    joined['website'] = business.get('website') or joined.get('website')
+    return joined
+
+
 def run(plan: SearchPlan, per_platform: int = 10, workers: int = 3,
         discover_fn: Callable[..., Dict[str, List[Detected]]] = _discover,
         scrape_fn: Callable[[Detected], Optional[Dict[str, Any]]] = _default_scrape,
         enrich_fn: Callable[[Dict[str, Any]], Dict[str, Any]] = _default_enrich,
-        on_progress: Optional[Callable[[str, int, int], None]] = None) -> Dict[str, Any]:
-    """Returns {'leads': ranked list, 'stats': {...}, 'search_problems': {platform: why}}. Individual failures never abort the run."""
+        on_progress: Optional[Callable[[str, int, int], None]] = None,
+        store: Optional[Store] = None, new_only: bool = False) -> Dict[str, Any]:
+    """Returns {'leads': ranked list, 'stats': {...}, 'search_problems': {source: why}}. Individual failures never abort the run.
+
+    With a `store`, finished leads are saved one by one: running the same search again after a stop
+    continues where it left off. `new_only` leaves out leads that were already in an earlier export."""
     found = discover_fn(plan, per_platform=per_platform)
-    candidates = [d for ds in found.values() for d in ds]
+    candidates: List[Any] = list(getattr(found, 'businesses', [])) + [d for ds in found.values() for d in ds]
     stats = {'discovered': len(candidates), 'scraped': 0, 'enriched': 0, 'filtered_out': 0, 'failed': 0,
              'merged': 0}
+    if store:
+        stats.update(reused=0, already_exported=0, do_not_contact=0)
     if on_progress:
         on_progress('discovered', 0, len(candidates))
 
     lock = threading.Lock()
+    dropped = {'_dropped': True}
+    fresh_days = number('REUSE_DAYS', 7)
 
     def bump(key: str):
         with lock:
             stats[key] += 1
 
-    def work(d: Detected) -> Optional[Dict[str, Any]]:
-        try:
-            lead = scrape_fn(d)
-        except Exception as e:
-            logger.debug(f"scrape failed for {d.url}: {e}")
-            return None
-        if not lead:
-            return None
+    def finish(c: Any, is_business: bool) -> Optional[Dict[str, Any]]:
+        if is_business:
+            lead = dict(c)
+        else:
+            try:
+                lead = scrape_fn(c)
+            except Exception as e:
+                logger.debug(f"scrape failed for {c.url}: {e}")
+                return None
+            if not lead:
+                return None
         bump('scraped')
         if not in_range(lead, plan):
             bump('filtered_out')
-            return {'_dropped': True}
+            return dropped
         try:
             lead = enrich_fn(dict(lead))
             bump('enriched')
         except Exception as e:
-            logger.debug(f"enrich failed for {d.url}: {e}")
+            logger.debug(f"enrich failed for {lead.get('profile_url') or lead.get('username')}: {e}")
+        return _with_profiles(lead, plan, scrape_fn) if is_business else lead
+
+    def work(c: Any) -> Optional[Dict[str, Any]]:
+        is_business = isinstance(c, dict)
+        ref = c if is_business else {'platform': c.platform, 'username': c.identifier, 'profile_url': c.url}
+        key = key_of(ref)
+        if store:
+            if not store.allowed([ref]):
+                bump('do_not_contact')
+                return dropped
+            if new_only and store.was_exported(key):
+                bump('already_exported')
+                return dropped
+        lead = store.recent(key, fresh_days) if store else None
+        if lead:
+            bump('reused')
+        else:
+            lead = finish(c, is_business)
+            if not lead or lead is dropped:
+                return lead
+            lead.setdefault('platform', ref['platform'])
+            if store:
+                store.save(lead, key)
+        if not in_range(lead, plan):
+            bump('filtered_out')
+            return dropped
+        if store and not store.allowed([lead]):   # the email or website found on the way is on the list
+            bump('do_not_contact')
+            return dropped
         lead['followers_unknown'] = not (lead.get('follower_count') or 0)
-        lead.setdefault('platform', d.platform)
         return lead
 
     leads: List[Dict[str, Any]] = []

@@ -38,6 +38,14 @@ def _source(lead: Dict[str, Any]) -> Dict[str, Any]:
             'profile_url': lead.get('profile_url', ''), 'follower_count': lead.get('follower_count', 0) or 0}
 
 
+def _sources(lead: Dict[str, Any]) -> List[Dict[str, Any]]:
+    return lead.get('sources') or [_source(lead)]      # a lead can already be a merged one
+
+
+def _reach(lead: Dict[str, Any]) -> int:
+    return lead.get('total_reach') or lead.get('follower_count') or 0
+
+
 def _email_rank(lead: Dict[str, Any]) -> int:
     status = lead.get('email_status') or ('valid' if as_bool(lead.get('email_verified')) else 'unknown')
     return {'valid': 2, 'invalid': 0}.get(status, 1)
@@ -81,9 +89,9 @@ def merge(group: List[Dict[str, Any]]) -> Dict[str, Any]:
     out['socials'] = socials
 
     out['follower_count'] = max((l.get('follower_count') or 0) for l in ordered)
-    out['total_reach'] = sum((l.get('follower_count') or 0) for l in ordered)
-    out['sources'] = [_source(l) for l in ordered]
-    out['platforms'] = sorted({l.get('platform') for l in ordered if l.get('platform')})
+    out['total_reach'] = sum(_reach(l) for l in ordered)
+    out['sources'] = [s for l in ordered for s in _sources(l)]
+    out['platforms'] = sorted({s['platform'] for s in out['sources'] if s.get('platform')})
     return out
 
 
@@ -102,7 +110,7 @@ def dedupe(leads: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 def _single(lead: Dict[str, Any]) -> Dict[str, Any]:
     out = dict(lead)
-    out['sources'] = [_source(lead)]
-    out['platforms'] = [lead['platform']] if lead.get('platform') else []
-    out['total_reach'] = lead.get('follower_count') or 0
+    out['sources'] = _sources(lead)
+    out['platforms'] = sorted({s['platform'] for s in out['sources'] if s.get('platform')})
+    out['total_reach'] = _reach(lead)
     return out

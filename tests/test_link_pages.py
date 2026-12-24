@@ -62,3 +62,11 @@ def test_own_website_and_scheme():
     assert own_website(['http://twitter.com/a', 'https://linktr.ee/a', 'mailto:a@b.c', 'https://a.io']) == 'https://a.io'
     assert own_website(['https://twitch.tv/a']) == ''
     assert with_scheme('linktr.ee/a') == 'https://linktr.ee/a' and with_scheme('mailto:a@b.c') == 'mailto:a@b.c'
+
+
+@pytest.mark.parametrize('title,used', [('Acme Corp - Tools', True), ('Domain for sale', False)])
+def test_guessed_company_site_must_name_the_company(offline, monkeypatch, title, used):
+    monkeypatch.setattr(LeadEnricher, '_find_company_domain', lambda self, lead: 'acme.com')
+    monkeypatch.setattr(LeadEnricher, '_fetch_page', lambda self, url: f'<title>{title}</title> sales@acme.com')
+    out = LeadEnricher().enrich_lead({'platform': 'linkedin', 'headline': 'CEO at Acme', 'website': ''})
+    assert (out.get('email') == 'sales@acme.com') is used

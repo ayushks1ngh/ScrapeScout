@@ -1,10 +1,10 @@
 """Find candidate profile URLs for a SearchPlan."""
 
 from functools import partial
-from typing import Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from app.lead.detect import Detected, detect
-from app.prospect import engines
+from app.prospect import engines, places
 from app.prospect.engines import SearchBlocked, WebSearch, parse_results  # noqa: F401  (public names)
 from app.prospect.query import SearchPlan
 
@@ -23,11 +23,12 @@ search = engines.duckduckgo
 
 
 class Found(Dict[str, List[Detected]]):
-    """{platform: [Detected...]}, plus `problems`: {platform: why its search failed}."""
+    """{platform: [Detected...]}, plus `businesses` (leads from the map) and `problems` ({source: why it failed})."""
 
     def __init__(self):
         super().__init__()
         self.problems: Dict[str, str] = {}
+        self.businesses: List[Dict[str, Any]] = []
 
 
 def build_query(plan: SearchPlan, platform: str) -> str:
@@ -35,9 +36,10 @@ def build_query(plan: SearchPlan, platform: str) -> str:
 
 
 def _candidates(plan: SearchPlan, platform: str, limit: int, pages: int, web: WebSearch, native: bool) -> List[str]:
-    if platform == 'github' and native:
+    own_search = engines.native(platform) if native else None
+    if own_search:
         try:
-            urls = engines.github(plan, limit)
+            urls = own_search(plan, limit)
             if urls:
                 return urls
         except SearchBlocked as exc:
@@ -55,6 +57,11 @@ def discover(plan: SearchPlan, per_platform: int = 10, pages: int = 1,
     `fetcher` replaces the network: only DuckDuckGo is then used, through it."""
     result = Found()
     web = WebSearch({'duckduckgo': partial(engines.duckduckgo, fetcher=fetcher)} if fetcher else None)
+    if fetcher is None and places.applies(plan):
+        try:
+            result.businesses = places.find(plan, limit=per_platform * 2)
+        except SearchBlocked as exc:
+            result.problems['openstreetmap'] = str(exc)
     for platform in plan.platforms:
         seen, picked = set(), []
         try:

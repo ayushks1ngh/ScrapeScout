@@ -45,3 +45,31 @@ def test_score_email_pattern_bonus_and_cap(monkeypatch):
 def test_junk_domains_are_matched_whole():
     assert contacts.is_valid_email('jo@contest.com') and contacts.is_valid_email('jo@greatest.com')
     assert not contacts.is_valid_email('jo@test.com') and not contacts.is_valid_email('x@o1.ingest.sentry.io')
+
+
+def test_names_are_cleaned_before_guessing():
+    for name, expected in {'Dr. Jane Smith, PhD': ('jane', 'smith'), 'Jane Doe | Yoga Coach': ('jane', 'doe'),
+                           'José Núñez ✨': ('jose', 'nunez'), 'Søren Łuk': ('soren', 'luk'), 'Cher': None}.items():
+        assert emailguess.split_name(name) == expected
+
+
+def test_shared_inbox_does_not_reveal_a_naming_pattern():
+    assert emailguess.predict_from_site('Jane Doe', 'acme.io', ['info@acme.io']) is None
+    assert emailguess.predict_from_site('Jane Doe', 'acme.io', ['info@acme.io', 'bob.ray@acme.io']) == 'jane.doe@acme.io'
+
+
+def test_blocked_port_is_noticed_instead_of_waited_for(monkeypatch):
+    from types import SimpleNamespace as NS
+    dialled = []
+
+    class Smtp:
+        def __init__(self, **kw): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def connect(self, host, port):
+            dialled.append(host)
+            raise TimeoutError('timed out')
+    monkeypatch.setattr(emailguess.smtplib, 'SMTP', Smtp)
+    monkeypatch.setattr(emailguess.dns.resolver, 'resolve', lambda d, t: [NS(preference=1, exchange='mx.' + d)])
+    reasons = [emailguess.verify_smtp(f'a@{d}.example')['reason'] for d in 'wxyz']
+    assert len(dialled) == 2 and 'port 25' in reasons[-1]
