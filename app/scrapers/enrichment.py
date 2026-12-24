@@ -48,7 +48,7 @@ class LeadEnricher:
             if info.get('email'):
                 candidates.append((info['email'], source))
             if info.get('phone') and not lead.get('phone'):
-                lead['phone'] = info['phone']
+                lead['phone'], lead['phone_source'] = info['phone'], source
 
         if lead_data.get('email') and self._is_valid_email(lead_data['email']):
             candidates.append((lead_data['email'], 'profile'))
@@ -58,7 +58,7 @@ class LeadEnricher:
         if found['email']:
             candidates.append((found['email'], 'bio'))
         if found['phone']:
-            lead['phone'] = found['phone']
+            lead['phone'], lead['phone_source'] = found['phone'], 'bio'
 
         site_emails: List[str] = []
         site_ok = bool(website) and not any(d in website.lower() for d in UNHELPFUL_SITES)

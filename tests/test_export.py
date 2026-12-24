@@ -62,7 +62,7 @@ def test_enrichment_failure_keeps_the_lead(monkeypatch):
 
 def test_find_with_linktree_formula_and_markup_exports_every_row(tmp_path):
     pool = {
-        'jane': {'platform': 'linktree', 'username': 'jane', 'full_name': '=1+1', 'socials': {'instagram': 'jd'},
+        'jane': {'platform': 'linktree', 'username': 'jane', 'full_name': '=1+1', 'socials': {'instagram': 'janedoe'},
                  'links': [{'title': 'IG', 'url': 'https://instagram.com/janedoe'}, {'title': 'x', 'url': None}]},
         'janedoe': {'platform': 'instagram', 'username': 'janedoe', 'full_name': 'Jane Doe', 'follower_count': 5},
         'bobsmith': {'platform': 'tiktok', 'username': 'bobsmith', 'full_name': 'Bob [/b]', 'extra': 1},
