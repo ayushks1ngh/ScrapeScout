@@ -3,6 +3,7 @@
 from typing import Any, Dict, List
 
 from app.quality.identity import same_person
+from app.scrapers.utils import as_bool
 
 
 class _DSU:
@@ -37,6 +38,11 @@ def _source(lead: Dict[str, Any]) -> Dict[str, Any]:
             'profile_url': lead.get('profile_url', ''), 'follower_count': lead.get('follower_count', 0) or 0}
 
 
+def _email_rank(lead: Dict[str, Any]) -> int:
+    status = lead.get('email_status') or ('valid' if as_bool(lead.get('email_verified')) else 'unknown')
+    return {'valid': 2, 'invalid': 0}.get(status, 1)
+
+
 def merge(group: List[Dict[str, Any]]) -> Dict[str, Any]:
     """One lead from several. The biggest audience is the primary record; gaps are filled from the rest."""
     ordered = sorted(group, key=lambda l: -(l.get('follower_count') or 0))
@@ -49,9 +55,11 @@ def merge(group: List[Dict[str, Any]]) -> Dict[str, Any]:
             if value not in (None, '', [], {}):
                 out[key] = value
 
-    verified = [l for l in ordered if l.get('email') and l.get('email_verified')]
-    if verified:
-        out['email'], out['email_verified'] = verified[0]['email'], True
+    with_email = [l for l in ordered if l.get('email')]
+    if with_email:  # take the address and its evidence from the same lead, never mixed
+        best = max(with_email, key=_email_rank)
+        out = {k: v for k, v in out.items() if k != 'email' and not k.startswith('email_')}
+        out.update({k: v for k, v in best.items() if k == 'email' or k.startswith('email_')})
 
     bios = [l.get('bio') or '' for l in ordered]
     out['bio'] = max(bios, key=len)

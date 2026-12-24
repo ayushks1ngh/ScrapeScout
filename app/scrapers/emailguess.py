@@ -2,8 +2,9 @@
 
 import logging
 import re
+import secrets
 import smtplib
-import socket
+from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
 import dns.resolver
@@ -11,9 +12,15 @@ import dns.resolver
 logger = logging.getLogger(__name__)
 
 # Starting confidence by where an address was found.
-SOURCE_SCORES = {'bio': 90, 'hunter.io': 80, 'website': 70, 'smtp_guess': 70,
+SOURCE_SCORES = {'profile': 90, 'bio': 90, 'hunter.io': 80, 'website': 70, 'smtp_guess': 70,
                  'bio_link': 65, 'contact_page': 60, 'pattern': 40}
+PUBLISHED_BY_PERSON = ('profile', 'bio')   # the person put it on their own profile
+GUESSED = ('pattern', 'smtp_guess')        # built from a name, never seen anywhere
 _HELO = 'openscrapper-verify.local'
+_NO_MAILBOX = re.compile(
+    r'\b5\.1\.(?:1|10)\b|no such (?:user|recipient|mailbox)|(?:user|recipient|mailbox|address)\S* (?:is )?'
+    r'(?:unknown|not found|not exist|does not exist|doesn.t exist)|unknown (?:user|recipient|mailbox)', re.I)
+_POLICY = re.compile(r'\b5\.7\.\d+|spamhaus|blocked|block ?list|blacklist|reputation|policy|denied|banned', re.I)
 
 
 def split_name(full_name: str) -> Optional[tuple]:
@@ -60,35 +67,64 @@ def candidate_addresses(full_name: str, domain: str) -> List[str]:
             f'contact@{domain}', f'info@{domain}']
 
 
+def _reply(answer) -> str:
+    code, text = answer
+    text = text.decode('utf-8', 'replace') if isinstance(text, bytes) else str(text)
+    return f'{code} {text}'.strip()[:200]
+
+
+def _says_no_mailbox(answer) -> bool:
+    """True only for a permanent refusal that names the mailbox, not a policy or reputation block."""
+    text = _reply(answer)
+    return 500 <= answer[0] < 600 and not _POLICY.search(text) and bool(_NO_MAILBOX.search(text))
+
+
 def verify_smtp(email: str) -> Dict:
-    """Ask the domain's mail server whether the mailbox exists (and whether it accepts anything)."""
-    verdict = {'exists': False, 'accept_all': False, 'score': 0}
-    _, _, domain = email.partition('@')
-    if not domain or '@' in domain:
-        return verdict
+    """Ask the domain's mail server about a mailbox.
+
+    status is one of:
+      valid      the server accepts this address and refuses a made-up one
+      invalid    the server (or DNS) says the address cannot receive mail
+      catch_all  the server accepts any address, so nothing is proven
+      unknown    the check could not be completed; `reason` says why
+    """
+    def verdict(status: str, reason: str) -> Dict:
+        return {'status': status, 'reason': reason,
+                'checked_at': datetime.now(timezone.utc).isoformat(timespec='seconds')}
+
+    local, _, domain = email.partition('@')
+    if not local or not domain or '@' in domain:
+        return verdict('invalid', 'not an email address')
     try:
         answers = dns.resolver.resolve(domain, 'MX')
         mx_host = str(min(answers, key=lambda r: r.preference).exchange).rstrip('.')
-    except Exception:
-        return verdict
-    verdict['score'] = 10
+    except dns.resolver.NXDOMAIN:
+        return verdict('invalid', 'domain does not exist')
+    except Exception as exc:
+        return verdict('unknown', f'no mail server found ({type(exc).__name__})')
+    if not mx_host:
+        return verdict('invalid', 'domain does not accept mail')
 
     try:
         with smtplib.SMTP(timeout=10) as smtp:
             smtp.connect(mx_host, 25)
-            smtp.helo(_HELO)
-            smtp.mail('verify@' + _HELO)
-            if smtp.rcpt(email)[0] == 250:
-                verdict['exists'] = True
-                verdict['score'] += 80
-            if smtp.rcpt(f'zzznonexistent999@{domain}')[0] == 250:
-                verdict['accept_all'] = True
-                verdict['score'] = max(verdict['score'] - 40, 30)
-    except (smtplib.SMTPServerDisconnected, smtplib.SMTPConnectError,
-            socket.timeout, ConnectionRefusedError, OSError) as exc:
+            for greeting in (smtp.helo(_HELO), smtp.mail('verify@' + _HELO)):
+                if greeting[0] != 250:
+                    return verdict('unknown', f'mail server refused the check: {_reply(greeting)}')
+            answer = smtp.rcpt(email)
+            if answer[0] not in (250, 251):
+                if _says_no_mailbox(answer):
+                    return verdict('invalid', f'mailbox refused: {_reply(answer)}')
+                return verdict('unknown', f'mail server gave no clear answer: {_reply(answer)}')
+            probe = smtp.rcpt(f'zz-{secrets.token_hex(8)}@{domain}')
+            if probe[0] in (250, 251):
+                return verdict('catch_all', 'domain accepts any address')
+            if _says_no_mailbox(probe):
+                return verdict('valid', 'mailbox accepted, made-up address refused')
+            return verdict('unknown', f'could not rule out a catch-all domain: {_reply(probe)}')
+    except (smtplib.SMTPException, OSError) as exc:
         logger.debug("SMTP verify failed for %s: %s", email, exc)
-        verdict['score'] += 20
-    return verdict
+        return verdict('unknown', f'could not reach the mail server ({type(exc).__name__})')
 
 
 def score_email(email: str, source: str, site_email_count: int = 0) -> Dict:
@@ -96,11 +132,13 @@ def score_email(email: str, source: str, site_email_count: int = 0) -> Dict:
     score = SOURCE_SCORES.get(source, 0)
     if source == 'pattern':
         score += 15 if site_email_count >= 3 else 10 if site_email_count >= 1 else 0
-    smtp = verify_smtp(email)
-    score += 10 if smtp['exists'] else 0
-    score -= 20 if smtp['accept_all'] else 0
-    return {'email': email, 'score': min(score, 100), 'source': source,
-            'verified': smtp['exists'], 'accept_all': smtp['accept_all']}
+    check = verify_smtp(email)
+    score += {'valid': 10, 'catch_all': -20}.get(check['status'], 0)
+    if check['status'] == 'invalid':
+        score = 0
+    return {'email': email, 'score': max(0, min(score, 100)), 'source': source, 'status': check['status'],
+            'reason': check['reason'], 'checked_at': check['checked_at'],
+            'verified': check['status'] == 'valid'}
 
 
 def guess_domain(company_name: str) -> Optional[str]:

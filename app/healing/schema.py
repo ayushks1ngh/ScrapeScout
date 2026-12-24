@@ -3,6 +3,8 @@
 import re
 from typing import Any, Dict, List, Optional
 
+from app.scrapers.utils import as_int
+
 FIELDS = ('username', 'full_name', 'bio', 'email', 'phone', 'follower_count',
           'website', 'links', 'platform', 'profile_url')
 
@@ -15,15 +17,6 @@ def _clean_str(v: Any) -> str:
         return ''
     s = str(v).strip()
     return '' if s.lower() in _NULLS else s
-
-
-def _clean_int(v: Any) -> int:
-    if isinstance(v, bool):
-        return 0
-    if isinstance(v, (int, float)):
-        return max(int(v), 0)
-    digits = re.sub(r'[^\d]', '', _clean_str(v))
-    return int(digits) if digits else 0
 
 
 def normalize(raw: Optional[Dict[str, Any]], platform: str = '') -> Dict[str, Any]:
@@ -40,7 +33,7 @@ def normalize(raw: Optional[Dict[str, Any]], platform: str = '') -> Dict[str, An
         'bio': _clean_str(raw.get('bio')),
         'email': _clean_str(raw.get('email')).lower(),
         'phone': _clean_str(raw.get('phone')),
-        'follower_count': _clean_int(raw.get('follower_count')),
+        'follower_count': as_int(raw.get('follower_count')),
         'website': _clean_str(raw.get('website')),
         'links': links,
         'platform': _clean_str(raw.get('platform')) or platform,

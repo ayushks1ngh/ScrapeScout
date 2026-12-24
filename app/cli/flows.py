@@ -88,19 +88,19 @@ def enrich_profiles(profiles):
         t.add_column("Email", style="white")
         t.add_column("Confidence", style="green")
         t.add_column("Source", style="dim")
-        t.add_column("Verified", style="yellow")
+        t.add_column("Status", style="yellow")
 
         for e in email_leads:
             name = e.get('full_name') or e.get('username', '?')
             email_score = e.get('email_score', 0)
             score_color = 'green' if email_score >= 70 else 'yellow' if email_score >= 40 else 'red'
-            verified = 'Yes' if e.get('email_verified') else 'No'
+            status = (e.get('email_status') or 'not checked').replace('_', '-')
             t.add_row(
                 escape(name[:25]),
                 escape(e['email']),
                 f"[{score_color}]{email_score}%[/{score_color}]",
                 e.get('email_source', '?'),
-                verified
+                status
             )
 
         console.print(t)
