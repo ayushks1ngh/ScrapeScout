@@ -58,9 +58,10 @@ def _show_plan(plan):
     console.print()
 
 
-def _run_find(query: str, limit: int, confirm: bool = True):
+def _run_find(query: str, limit: int, confirm: bool = True, new_only: bool = False):
     from app.prospect.pipeline import export_csv, run
     from app.prospect.query import parse_query
+    from app.store import Store
 
     plan = parse_query(query)
     if not plan.terms and not plan.location:
@@ -78,19 +79,28 @@ def _run_find(query: str, limit: int, confirm: bool = True):
             prog.update(task, description="Scraping and enriching..." if stage == 'scraping' else
                         "Found candidates", total=n, completed=i)
 
-        out = run(plan, per_platform=limit, on_progress=on_progress)
+        store = Store()
+        try:
+            out = run(plan, per_platform=limit, on_progress=on_progress, store=store, new_only=new_only)
+        except KeyboardInterrupt:
+            console.print("[yellow]Stopped. Finished leads are kept: run the same search again to continue.[/yellow]")
+            return None
 
     leads, st = out['leads'], out['stats']
     console.print(f"[dim]{st['discovered']} found · {st['scraped']} scraped · {st['filtered_out']} outside "
                   f"follower range · {st['merged']} duplicates merged · {st['failed']} failed[/dim]")
+    extra = [(st.get('reused'), 'reused from an earlier run'), (st.get('already_exported'), 'already exported before'),
+             (st.get('do_not_contact'), 'on your do-not-contact list')]
+    if any(n for n, _ in extra):
+        console.print('[dim]' + ' · '.join(f'{n} {what}' for n, what in extra if n) + '[/dim]')
     problems = out['search_problems']
     for platform, why in problems.items():
         console.print(f"[yellow]! {platform}: {escape(why)}[/yellow]")
     if not leads:
         if problems:
             console.print("[yellow]No leads, because the search did not work.[/yellow]")
-            console.print("[dim]For dependable searches, add a Brave Search API key in Settings, or point "
-                          "SCRAPESCOUT_SEARXNG_URL at your own SearXNG server.[/dim]")
+            console.print("[dim]For free, dependable searches run: [bold]scrapescout search-server start[/bold] "
+                          "(needs Docker).[/dim]")
         elif not st['discovered']:
             console.print("[yellow]The search worked but found no profiles. Try a looser query.[/yellow]")
         else:
@@ -108,6 +118,10 @@ def _run_find(query: str, limit: int, confirm: bool = True):
     console.print(table)
     console.print("[dim]Score reasons are in the score_explain column of the CSV.[/dim]")
     path = export_csv(leads)
+    store.mark_exported(leads)
+    if any(l.get('data_credit') for l in leads):
+        from app.prospect.places import CREDIT
+        console.print(f"[dim]Business listings: {CREDIT}[/dim]")
     console.print(f"\n[{ACCENT}]✓[/{ACCENT}] {len(leads)} leads saved to [bold]{path}[/bold]")
     return path
 
@@ -181,3 +195,48 @@ def _run_check(as_json: bool = False) -> bool:
         console.print(table)
         console.print("[dim]LinkedIn is not tested because it needs your own login cookie.[/dim]")
     return all(c.status != 'failed' for c in checks)
+
+
+def _run_block(command: str, targets) -> bool:
+    """`block`, `unblock` and `blocked`: the do-not-contact list."""
+    from app.store import Store
+    with Store() as store:
+        if command == 'blocked':
+            rows = store.blocked()
+            for kind, value in rows:
+                console.print(f"  [dim]{kind:<8}[/dim] {escape(value)}")
+            if not rows:
+                console.print("[dim]Your do-not-contact list is empty.[/dim]")
+            return True
+        ok = bool(targets)
+        for text in targets:
+            if command == 'unblock':
+                done, message = store.unblock(text), 'removed from the list'
+            else:
+                done, message = store.block(text), 'will be left out of every export; stored data about it was deleted'
+            ok = ok and bool(done)
+            if done:
+                console.print(f"[green]✓[/green] {escape(text)}: {message}")
+            else:
+                console.print(f"[red]✗ {escape(text)}: " + ("not on the list" if command == 'unblock' else
+                              "not an email, website, phone number, @handle or profile link") + "[/red]")
+        if not targets:
+            console.print(f"Usage: scrapescout {command} <email, website, phone number, @handle or profile link>")
+        return ok
+
+
+def _run_search_server(action: str) -> bool:
+    from app import searchserver
+    try:
+        if action == 'start':
+            url = searchserver.start(say=lambda text: console.print(f"[dim]{text}[/dim]"))
+            console.print(f"[green]✓[/green] Search server running at {url}. [bold]find[/bold] will use it from now on.")
+        elif action == 'stop':
+            console.print("[green]✓[/green] Search server removed." if searchserver.stop() else "[dim]No search server was set up.[/dim]")
+        else:
+            console.print("Usage: scrapescout search-server start|stop")
+            return False
+        return True
+    except searchserver.ServerError as exc:
+        console.print(f"[red]✗ {escape(str(exc))}[/red]")
+        return False

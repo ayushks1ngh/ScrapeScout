@@ -26,7 +26,9 @@ if _args:
         print()
         print("Usage: python scrapescout.py [options]")
         print("       python scrapescout.py lead <url>   Print a lead (JSON) for any profile or page")
-        print('       python scrapescout.py find "<query>" [--limit N]   Describe the leads you want')
+        print('       python scrapescout.py find "<query>" [--limit N] [--new]   Describe the leads you want')
+        print("       python scrapescout.py search-server start|stop   Free private search for `find` (needs Docker)")
+        print("       python scrapescout.py block|unblock <who>   Do-not-contact list; `blocked` shows it")
         print("       python scrapescout.py check [--json]   Test which platforms work from your connection")
         print()
         print("Options:")
@@ -53,7 +55,7 @@ from app.cli.flows import (  # noqa: E402
     scrape_linktree_interactive, scrape_pinterest_interactive, scrape_from_file)
 from app.cli.settings import settings_menu, view_exports  # noqa: E402
 from app.cli.smart import (  # noqa: E402
-    smart_scrape_interactive, _lead_json, _run_check, _run_find, find_leads_interactive,
+    smart_scrape_interactive, _lead_json, _run_block, _run_check, _run_find, _run_search_server, find_leads_interactive,
     lead_from_url_interactive, scraper_health_interactive)
 from app.scrapers.stealth import ProxyUnavailable  # noqa: E402
 from rich.markup import escape  # noqa: E402
@@ -170,10 +172,14 @@ def _run():
             sys.exit(1)
         print(_out)
         sys.exit(0)
+    if _args and _args[0].lower() in ('block', 'unblock', 'blocked'):
+        sys.exit(0 if _run_block(_args[0].lower(), _args[1:]) else 1)
+    if _args and _args[0].lower() == 'search-server':
+        sys.exit(0 if _run_search_server(_args[1].lower() if len(_args) > 1 else '') else 1)
     if _args and _args[0].lower() == 'check':
         sys.exit(0 if _run_check(as_json='--json' in _args) else 1)
     if _args and _args[0].lower() == 'find':
-        _rest = _args[1:]
+        _rest = [a for a in _args[1:] if a != '--new']
         _limit = 10
         if '--limit' in _rest:
             _i = _rest.index('--limit')
@@ -186,7 +192,7 @@ def _run():
         if not _rest:
             print('Usage: python scrapescout.py find "<query>" [--limit N]')
             sys.exit(2)
-        sys.exit(0 if _run_find(' '.join(_rest), _limit, confirm=False) else 1)
+        sys.exit(0 if _run_find(' '.join(_rest), _limit, confirm=False, new_only='--new' in _args) else 1)
     main()
 
 
