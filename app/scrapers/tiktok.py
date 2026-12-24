@@ -41,7 +41,7 @@ def scrape_tiktok_profile(username: str) -> Optional[Dict]:
         logger.error("HTTP %s for @%s", resp.status, username)
         return None
 
-    lead = heal('tiktok', url, resp.text,
+    lead = heal('tiktok', url, resp.text, account=username,
                 primary=lambda html: _parse_profile(html, username, url)).lead
     if lead:
         logger.info("Scraped @%s: %s | %s followers", username,
@@ -62,13 +62,20 @@ def _parse_profile(html: str, username: str, url: str) -> Optional[Dict]:
         return None
 
     user, stats = info.get('user') or {}, info.get('stats') or {}
-    bio = user.get('signature', '')
+    if str(user.get('uniqueId') or '').lower() != username.lower():
+        logger.warning("TikTok's page data is not about @%s", username)
+        return None
+    bio = user.get('signature') or ''
+    website = (user.get('bioLink') or {}).get('link') or ''
+    if website and '://' not in website:
+        website = 'https://' + website
     return {
         'platform': 'tiktok',
         'username': user.get('uniqueId', username),
         'full_name': user.get('nickname', ''),
         'bio': bio,
         'email': extract_email(bio),
+        'website': website,
         'profile_url': url,
         'is_verified': user.get('verified', False),
         'follower_count': stats.get('followerCount', 0),

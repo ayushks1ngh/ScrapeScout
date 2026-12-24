@@ -4,12 +4,13 @@ import json
 import logging
 import re
 from typing import Dict, List, Optional
+from urllib.parse import urlparse
 
 import requests
 
 from app.scrapers.fetch import get as fetch_get
 from app.scrapers.stealth import random_user_agent
-from app.scrapers.utils import extract_email
+from app.scrapers.utils import LINK_IN_BIO_HOSTS, extract_email, json_text, on_host, own_website
 
 logger = logging.getLogger(__name__)
 
@@ -32,13 +33,6 @@ _SOCIAL_PATTERNS = {
     'spotify': r'open\.spotify\.com/(?:artist|user)/([^/?]+)',
     'soundcloud': r'soundcloud\.com/([^/?]+)',
 }
-# Links to these hosts are not a person's own website.
-_NON_WEBSITE_HOSTS = (
-    'instagram.com', 'twitter.com', 'x.com', 'tiktok.com', 'youtube.com', 'twitch.tv',
-    'github.com', 'linkedin.com', 'discord.gg', 'discord.com', 'spotify.com', 'soundcloud.com',
-    'facebook.com', 'pinterest.com', 'snapchat.com', 'reddit.com',
-    'stan.store', 'linktr.ee', 'linkr.bio', 'bio.link',
-)
 _ASSET_HINTS = ('favicon', 'static', 'assets', '.css', '.js')
 _HREF_RE = re.compile(r'href="(https?://[^"]+)"')
 _NEXT_DATA_RE = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.DOTALL)
@@ -66,6 +60,20 @@ def scrape_all(username: str) -> Optional[Dict]:
         lead = _scrape_profile(username, platform)
         if lead:
             return lead
+    return None
+
+
+def is_link_page(url: str) -> bool:
+    return on_host(url, LINK_IN_BIO_HOSTS)
+
+
+def scrape_link_page(url: str) -> Optional[Dict]:
+    """The lead behind any supported link-in-bio URL, such as linktr.ee/jane."""
+    parsed = urlparse(url if '://' in url else 'https://' + url)
+    username = parsed.path.strip('/').split('/')[0]
+    for platform, template in PLATFORMS.items():
+        if username and on_host(url, [urlparse(template).hostname]):
+            return _scrape_profile(username, platform)
     return None
 
 
@@ -120,25 +128,29 @@ def _parse_linktree(html: str, username: str) -> Optional[Dict]:
     if not blob:
         return _parse_generic(html, username, 'linktree')
     try:
-        account = json.loads(blob.group(1)).get('props', {}).get('pageProps', {}).get('account', {})
+        page = json.loads(blob.group(1)).get('props', {}).get('pageProps', {})
+        account = page.get('account') or {}
     except json.JSONDecodeError:
         return _parse_generic(html, username, 'linktree')
     if not account:
         return None
-    links = [{'title': l.get('title', ''), 'url': l['url']}
-             for l in account.get('links', []) if l.get('url')]
-    return _lead('linktree', username, account.get('pageTitle', ''), account.get('description', ''),
+    # links moved from `account` to the page itself; read both, each URL once
+    listed = {l['url']: l for source in (page, account) for key in ('links', 'socialLinks')
+              for l in source.get(key) or [] if isinstance(l, dict) and l.get('url')}
+    links = [{'title': l.get('title') or (l.get('type') or '').replace('_', ' ').title(), 'url': l['url']}
+             for l in listed.values()]
+    return _lead('linktree', username, account.get('pageTitle') or '', account.get('description') or '',
                  links, f'https://linktr.ee/{username}')
 
 
 def _parse_stan(html: str, username: str) -> Optional[Dict]:
     links = [{'title': '', 'url': u} for u in _HREF_RE.findall(html) if 'stan.store' not in u]
-    name = re.search(r'"name":"([^"]+)"', html)
-    bio = re.search(r'"description":"([^"]*)"', html)
-    full_name = name.group(1) if name else ''
+    name = re.search(r'"name":"((?:[^"\\]|\\.)+)"', html)
+    bio = re.search(r'"description":"((?:[^"\\]|\\.)*)"', html)
+    full_name = json_text(name.group(1)) if name else ''
     if not full_name and not links:
         return None
-    return _lead('stan', username, full_name, bio.group(1) if bio else '', links,
+    return _lead('stan', username, full_name, json_text(bio.group(1)) if bio else '', links,
                  f'https://stan.store/{username}', keep=20)
 
 
@@ -171,12 +183,7 @@ def _extract_socials(links: List[Dict]) -> Dict[str, str]:
 
 
 def _extract_website(links: List[Dict]) -> str:
-    """First link that is neither a social network nor a link-in-bio host."""
-    for link in links:
-        url = link.get('url', '')
-        if url.startswith('http') and not any(h in url.lower() for h in _NON_WEBSITE_HOSTS):
-            return url
-    return ''
+    return own_website([link.get('url', '') for link in links])
 
 
 def _email_from_links(links: List[Dict]) -> str:

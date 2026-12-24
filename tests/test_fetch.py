@@ -10,6 +10,7 @@ BLOCKED = '<html>Just a moment... cf-chl</html>' + 'x' * 400
 @pytest.fixture(autouse=True)
 def reset(monkeypatch):
     F._disabled.clear()
+    F._unreachable.clear()
     monkeypatch.delenv('SCOUT_ENGINE', raising=False)
     calls = []
 
@@ -111,3 +112,30 @@ def test_get_raises_when_all_tiers_fail(reset):
     reset(http=boom, stealth=boom, browser=boom)
     with pytest.raises(requests.exceptions.ConnectionError):
         F.get('https://example.com')
+
+
+def test_unreachable_host_is_given_up_once(reset, monkeypatch):
+    def no_route():
+        raise OSError('Failed to perform, curl: (28) Connection timed out after 15010 milliseconds.')
+    monkeypatch.setattr(F, 'get_httpx_proxy', lambda: None)
+    calls = reset(http=no_route, stealth=lambda: (200, GOOD))
+    assert F.fetch('https://blocked.example/a') is None and F.fetch('https://blocked.example/b') is None
+    assert calls == ['http']   # no browser, and no second wait
+
+
+def test_a_slow_page_or_a_failing_proxy_does_not_mark_the_host(reset, monkeypatch):
+    def slow():
+        raise OSError('curl: (28) Operation timed out after 15000 milliseconds with 10 bytes received')
+    reset(http=slow, stealth=lambda: (200, GOOD))
+    assert F.fetch('https://example.com').engine == 'stealth'
+
+    def refused():
+        raise OSError('curl: (7) Failed to connect')
+    monkeypatch.setattr(F, 'get_httpx_proxy', lambda: 'http://proxy:1')
+    reset(http=refused, stealth=lambda: (200, GOOD))
+    assert F.fetch('https://example.com').engine == 'stealth'
+
+
+def test_browser_can_be_ruled_out(reset):
+    calls = reset(http=lambda: (202, BLOCKED), stealth=lambda: (200, GOOD))
+    assert F.fetch('https://example.com', browser=False).status == 202 and calls == ['http']

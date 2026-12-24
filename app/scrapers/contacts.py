@@ -24,7 +24,9 @@ _URL_RE = re.compile(r'https?://[^\s<>"{}|\\^`\[\]]+|'
 
 def is_valid_email(email: str) -> bool:
     low = email.lower()
-    return not any(d in low for d in JUNK_EMAIL_DOMAINS) and not low.endswith(ASSET_SUFFIXES)
+    domain = low.rpartition('@')[2]
+    junk = any(domain == d or domain.endswith('.' + d) for d in JUNK_EMAIL_DOMAINS)
+    return not junk and not low.endswith(ASSET_SUFFIXES)
 
 
 def find_emails(text: str) -> List[str]:

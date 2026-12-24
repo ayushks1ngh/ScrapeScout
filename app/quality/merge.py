@@ -63,8 +63,8 @@ def merge(group: List[Dict[str, Any]]) -> Dict[str, Any]:
 
     with_phone = [l for l in ordered if l.get('phone')]
     if with_phone:
-        out = {k: v for k, v in out.items() if k not in ('phone', 'phone_source')}
-        out.update({k: with_phone[0][k] for k in ('phone', 'phone_source') if k in with_phone[0]})
+        out = {k: v for k, v in out.items() if k != 'phone' and not k.startswith('phone_')}
+        out.update({k: with_phone[0][k] for k in with_phone[0] if k == 'phone' or k.startswith('phone_')})
 
     bios = [l.get('bio') or '' for l in ordered]
     out['bio'] = max(bios, key=len)

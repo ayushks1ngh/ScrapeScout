@@ -88,7 +88,9 @@ def _run_find(query: str, limit: int, confirm: bool = True):
         console.print(f"[yellow]! {platform}: {escape(why)}[/yellow]")
     if not leads:
         if problems:
-            console.print("[yellow]No leads, because the search did not work. Try again later.[/yellow]")
+            console.print("[yellow]No leads, because the search did not work.[/yellow]")
+            console.print("[dim]For dependable searches, add a Brave Search API key in Settings, or point "
+                          "SCRAPESCOUT_SEARXNG_URL at your own SearXNG server.[/dim]")
         elif not st['discovered']:
             console.print("[yellow]The search worked but found no profiles. Try a looser query.[/yellow]")
         else:
@@ -159,3 +161,23 @@ def scraper_health_interactive():
                   "broken = nothing worked. Set SCRAPESCOUT_LLM to let the LLM tier repair broken platforms.[/dim]")
 
 
+
+def _run_check(as_json: bool = False) -> bool:
+    """Try every platform once. True when nothing failed."""
+    from app import livecheck
+    if as_json:
+        import json
+        checks = livecheck.run()
+        print(json.dumps(livecheck.as_json(checks), indent=2, ensure_ascii=False))
+    else:
+        with console.status("Reading one well-known public account per platform..."):
+            checks = livecheck.run()
+        colors = {'working': 'green', 'incomplete': 'yellow', 'failed': 'red'}
+        table = Table(box=None, padding=(0, 2), pad_edge=False)
+        for col in ("Source", "Status", "Time", "Detail"):
+            table.add_column(col)
+        for c in checks:
+            table.add_row(c.name, f"[{colors[c.status]}]{c.status}[/{colors[c.status]}]", f"{c.seconds:.1f}s", escape(c.detail))
+        console.print(table)
+        console.print("[dim]LinkedIn is not tested because it needs your own login cookie.[/dim]")
+    return all(c.status != 'failed' for c in checks)

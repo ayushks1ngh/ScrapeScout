@@ -40,3 +40,8 @@ def test_score_email_pattern_bonus_and_cap(monkeypatch):
     assert s['score'] == 50 and s['verified'] is False
     monkeypatch.setattr(emailguess, 'verify_smtp', _check('invalid'))
     assert emailguess.score_email('a@b.io', 'bio')['score'] == 0
+
+
+def test_junk_domains_are_matched_whole():
+    assert contacts.is_valid_email('jo@contest.com') and contacts.is_valid_email('jo@greatest.com')
+    assert not contacts.is_valid_email('jo@test.com') and not contacts.is_valid_email('x@o1.ingest.sentry.io')

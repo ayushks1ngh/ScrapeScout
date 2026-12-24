@@ -44,7 +44,7 @@ def test_healthy_page_keeps_all_platform_fields(monkeypatch):
 def test_changed_layout_is_healed_instead_of_failing(monkeypatch):
     monkeypatch.setattr(tiktok, 'fetch_get', fake(CHANGED))
     p = tiktok.scrape_tiktok_profile('jane')
-    assert p is not None and p['full_name'].startswith('Jane Doe')
+    assert p is not None and p['full_name'] == 'Jane Doe' and p['username'] == 'jane'
     tiers = {s['tier']: s for s in engine.get_cache().stats()}
     assert tiers['primary']['ok'] == 0 and tiers['generic']['ok'] == 1
 
@@ -58,3 +58,8 @@ def test_login_wall_is_not_turned_into_a_lead(monkeypatch):
     wall = '<meta property="og:title" content="Login | TikTok">' + 'x' * 400
     monkeypatch.setattr(tiktok, 'fetch_get', fake(wall))
     assert tiktok.scrape_tiktok_profile('jane') is None
+
+
+def test_another_accounts_page_is_refused(monkeypatch):
+    monkeypatch.setattr(tiktok, 'fetch_get', fake(GOOD))
+    assert tiktok.scrape_tiktok_profile('someoneelse') is None

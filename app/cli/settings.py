@@ -50,6 +50,7 @@ def settings_menu():
     console.print()
     console.print(f"  [{ACCENT}][6][/{ACCENT}]  Set scrape delay")
     console.print(f"  [{ACCENT}][7][/{ACCENT}]  Set LinkedIn cookie")
+    console.print(f"  [{ACCENT}][9][/{ACCENT}]  Set Brave Search API key (for Find Leads)")
     console.print()
 
     console.print(Rule("[bold white]Data[/bold white]", style=ACCENT_DIM, align="left"))
@@ -58,7 +59,7 @@ def settings_menu():
     console.print(f"  [{ACCENT}][0][/{ACCENT}]  Back to menu")
     console.print()
 
-    choice = Prompt.ask(f"[{ACCENT}]>[/{ACCENT}]", choices=["0", "1", "2", "3", "4", "5", "6", "7", "8"], default="0")
+    choice = Prompt.ask(f"[{ACCENT}]>[/{ACCENT}]", choices=["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], default="0")
 
     import httpx as _httpx
 
@@ -155,6 +156,13 @@ def settings_menu():
         if cookie.strip():
             _update_env('LINKEDIN_COOKIE', cookie.strip())
             console.print("[green]✓ LinkedIn cookie saved[/green]")
+
+    elif choice == '9':
+        console.print("[dim]Get a key at https://brave.com/search/api/ (check their current free allowance).[/dim]")
+        key = Prompt.ask("[>] Brave Search API key", default="", password=True)
+        if key.strip():
+            _update_env('BRAVE_KEY', key.strip())
+            console.print("[green]✓ Find Leads will use Brave Search[/green]")
 
     elif choice == '8':
         csv_files = list(Path('.').glob('*_export_*.csv'))

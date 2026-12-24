@@ -18,6 +18,8 @@ request. Every result exposes `.page`, a Scrapling Selector, for CSS/XPath.
 """
 
 import logging
+import re
+import time
 from dataclasses import dataclass
 from typing import Optional
 
@@ -33,6 +35,13 @@ logger = logging.getLogger(__name__)
 TIERS = ('http', 'stealth', 'browser')
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 _disabled = set()
+
+# Hosts this network cannot connect to at all (some countries block whole sites). A browser would not
+# get through either, so remember it for a while instead of waiting again for every profile.
+UNREACHABLE_FOR = 120
+_unreachable = {}
+_NO_CONNECTION = re.compile(r'curl: \((?:6|7)\)|Connection timed out after|ConnectTimeout|ConnectError|'
+                            r'Name or service not known|Connection refused', re.I)
 
 BLOCK_STATUSES = {401, 403, 429, 503}
 FINAL_STATUSES = {401, 404, 429}  # a heavier browser would not be a fair answer to these
@@ -79,13 +88,13 @@ def _looks_blocked(status: int, text: str) -> bool:
 
 def _quiet():
     # scrapling resets its logger on import, so silence it after importing
-    logging.getLogger('scrapling').setLevel(logging.WARNING)
+    logging.getLogger('scrapling').setLevel(logging.CRITICAL)  # we report failures ourselves
 
 
 def _http(url, timeout, headers, public_only=False):
     from scrapling.fetchers import Fetcher
     _quiet()
-    kw = dict(timeout=timeout, impersonate='chrome', stealthy_headers=True,
+    kw = dict(timeout=timeout, retries=1, impersonate='chrome', stealthy_headers=True,  # retries: see _run_tier
               follow_redirects='safe' if public_only else True)
     proxy = get_httpx_proxy()
     if proxy:
@@ -171,12 +180,13 @@ def _run_tier(tier, url, timeout, headers, public_only=False):
 
 def fetch(url: str, mode: Optional[str] = None, timeout: int = 20,
           headers: Optional[dict] = None, min_tier: Optional[str] = None,
-          public_only: bool = False) -> Optional[FetchResult]:
+          public_only: bool = False, browser: bool = True) -> Optional[FetchResult]:
     """Fetch `url`, escalating tiers in auto mode. Returns None if nothing worked.
 
     A 404, 401 or 429 is returned as-is: the page is missing, needs a login, or asks us to slow down.
     `public_only` is for links found in scraped data: private addresses are refused, and the browser
     tiers are skipped because their redirects and scripts cannot be checked.
+    `browser=False` also skips the browser tiers, for sites whose robot check we respect.
     Raises ProxyUnavailable when a proxy is configured but none can be used.
     `min_tier` skips cheaper tiers, for sites known to need a browser.
     """
@@ -191,8 +201,12 @@ def fetch(url: str, mode: Optional[str] = None, timeout: int = 20,
     else:
         ladder = [mode]
 
-    if public_only:
+    if public_only or not browser:
         ladder = [t for t in ladder if t in ('http', 'legacy')] or ['http', 'legacy']
+
+    host = urlparse(url).hostname or ''
+    if time.monotonic() < _unreachable.get(host, 0):
+        return None
 
     last = None
     while ladder:
@@ -216,6 +230,11 @@ def fetch(url: str, mode: Optional[str] = None, timeout: int = 20,
             continue
         except Exception as e:
             logger.debug(f"{tier} tier failed for {url}: {str(e).splitlines()[0][:120]}")
+            if tier in ('http', 'legacy') and _NO_CONNECTION.search(f'{type(e).__name__} {e}') \
+                    and not get_httpx_proxy():
+                _unreachable[host] = time.monotonic() + UNREACHABLE_FOR
+                logger.warning("Could not connect to %s. The site may be down or blocked on this network.", host)
+                return None
             if tier in ('stealth', 'browser') and 'launch' in str(e).lower():
                 _disabled.add(tier)
             continue

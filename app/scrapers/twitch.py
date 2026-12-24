@@ -6,7 +6,7 @@ from typing import Dict, Optional
 import requests
 
 from app.scrapers.stealth import ProxyUnavailable, get_requests_proxies, random_user_agent
-from app.scrapers.utils import extract_email
+from app.scrapers.utils import extract_email, own_website
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +79,6 @@ def _format_profile(data: dict, username: str) -> Dict:
         'is_partner': roles.get('isPartner', False),
         'is_affiliate': roles.get('isAffiliate', False),
         'links': links[:5],
-        'website': links[0] if links else '',
+        'website': own_website(links),
         'profile_url': f'https://twitch.tv/{login}',
     }

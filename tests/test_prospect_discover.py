@@ -2,6 +2,7 @@ from urllib.parse import quote
 
 import pytest
 
+from app.prospect import engines
 from app.prospect.discover import SearchBlocked, build_query, discover, parse_results, search
 from app.prospect.query import SearchPlan
 from app.scrapers.fetch import FetchResult
@@ -85,3 +86,85 @@ def test_discover_respects_limit_per_platform():
     html = ddg(*[f'https://www.instagram.com/user{i}/' for i in range(10)])
     out = discover(SearchPlan(platforms=['instagram']), per_platform=3, fetcher=fake_fetcher(html))
     assert len(out['instagram']) == 3
+
+
+# ---- choice of search engine ----------------------------------------------
+
+class Reply:
+    def __init__(self, body, status=200):
+        self.status_code, self.body = status, body
+
+    def json(self):
+        if self.body is None:
+            raise ValueError('not json')
+        return self.body
+
+
+@pytest.fixture
+def api(monkeypatch):
+    calls, replies = [], []
+    monkeypatch.delenv('SCRAPESCOUT_BRAVE_KEY', raising=False)
+    monkeypatch.delenv('SCRAPESCOUT_SEARXNG_URL', raising=False)
+    monkeypatch.setattr(engines, 'get_requests_proxies', lambda: None)
+    monkeypatch.setattr(engines.requests, 'get', lambda url, **kw: calls.append((url, kw)) or replies.pop(0))
+    return calls, replies
+
+
+def test_brave_and_searxng_results(api, monkeypatch):
+    calls, replies = api
+    monkeypatch.setenv('SCRAPESCOUT_BRAVE_KEY', 'k')
+    replies.append(Reply({'web': {'results': [{'url': 'https://a.com'}, {'title': 'no url'}]}}))
+    assert engines.brave('yoga') == ['https://a.com']
+    assert calls[0][1]['headers']['X-Subscription-Token'] == 'k' and calls[0][1]['params']['q'] == 'yoga'
+    monkeypatch.setenv('SCRAPESCOUT_SEARXNG_URL', 'http://localhost:8080/')
+    replies.append(Reply({'results': [{'url': 'https://b.com'}]}))
+    assert engines.searxng('yoga') == ['https://b.com'] and calls[1][0] == 'http://localhost:8080/search'
+    assert list(engines.configured()) == ['brave', 'searxng', 'duckduckgo']
+
+
+@pytest.mark.parametrize('reply,why', [(Reply({}, 401), 'rejected the key'), (Reply({}, 429), 'limit'),
+                                       (Reply({}, 500), 'HTTP 500'), (Reply(None), 'not JSON'), (Reply([]), 'not JSON')])
+def test_api_failures_are_explained(api, monkeypatch, reply, why):
+    monkeypatch.setenv('SCRAPESCOUT_BRAVE_KEY', 'k')
+    api[1].append(reply)
+    with pytest.raises(SearchBlocked, match=why):
+        engines.brave('x')
+
+
+def test_next_engine_is_tried_and_a_refusal_is_not_repeated():
+    asked = []
+
+    def refuses(query, pages=1):
+        asked.append(query)
+        raise SearchBlocked('robot check')
+    web = engines.WebSearch({'one': refuses, 'two': lambda q, pages=1: ['https://a.com/' + q]})
+    assert web('x') == ['https://a.com/x'] and web('y') == ['https://a.com/y'] and asked == ['x']
+    web = engines.WebSearch({'one': refuses})
+    for _ in range(3):
+        with pytest.raises(SearchBlocked, match='robot check'):
+            web('z')
+    assert asked == ['x', 'z']
+
+
+def test_github_uses_its_own_search(api):
+    calls, replies = api
+    replies.append(Reply({'items': [{'login': 'jane', 'html_url': 'https://github.com/jane'}]}))
+    plan = SearchPlan(terms='python developers', location='Berlin, Germany', platforms=['github'], min_followers=100)
+    assert [d.identifier for d in discover(plan, per_platform=5)['github']] == ['jane']
+    assert calls[0][1]['params'] == {'per_page': 5, 'q': 'python developer in:bio location:"Berlin" '
+                                                        'followers:>=100 type:user'}
+
+
+def test_github_falls_back_to_web_search_and_reports_both(api, monkeypatch):
+    api[1].append(Reply({}, 403))
+    monkeypatch.setattr(engines, '_no_browser_fetch', page(202, 'captcha'))
+    out = discover(SearchPlan(terms='x', platforms=['github']))
+    assert 'GitHub says' in out.problems['github'] and 'robot check' in out.problems['github']
+
+
+def test_github_loosens_a_search_that_finds_nobody(api):
+    calls, replies = api
+    replies += [Reply({'items': []}), Reply({'items': [{'html_url': 'https://github.com/jane'}]})]
+    assert engines.github(SearchPlan(terms='machine learning engineers', max_followers=50), 5) == ['https://github.com/jane']
+    assert [c[1]['params']['q'] for c in calls] == ['machine learning engineer in:bio followers:0..50 type:user',
+                                                    'machine learning in:bio followers:0..50 type:user']
