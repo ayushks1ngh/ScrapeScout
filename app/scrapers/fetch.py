@@ -11,7 +11,8 @@ back clean:
 Choose with OPENSCRAPPER_ENGINE (legacy SCOUT_ENGINE also works) (or the `mode=` argument):
     auto (default) | http | stealth | browser | legacy
 
-`legacy` uses plain httpx (the old behaviour). Tiers that fail to start are
+`legacy` uses plain httpx. In auto mode it stands in for the `http` tier when Scrapling's
+fetchers are not installed, so a core install can still read ordinary pages. Tiers that fail to start are
 disabled for the rest of the session so one broken browser doesn't slow every
 request. Every result exposes `.page`, a Scrapling Selector, for CSS/XPath.
 """
@@ -172,14 +173,19 @@ def fetch(url: str, mode: Optional[str] = None, timeout: int = 20,
         ladder = [mode]
 
     last = None
-    for tier in ladder:
+    while ladder:
+        tier = ladder.pop(0)
         if tier in _disabled:
+            if mode == 'auto' and tier == 'http':
+                ladder.insert(0, 'legacy')
             continue
         try:
             status, text = _run_tier(tier, url, timeout, headers)
         except ImportError as e:
             logger.debug(f"{tier} tier unavailable ({e}); disabling")
             _disabled.add(tier)
+            if mode == 'auto' and tier == 'http':
+                ladder.insert(0, 'legacy')
             continue
         except Exception as e:
             logger.debug(f"{tier} tier failed for {url}: {str(e).splitlines()[0][:120]}")
