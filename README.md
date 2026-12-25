@@ -32,7 +32,7 @@ scrapescout lead https://example.com/about
 scrapescout check            # which platforms work from your connection
 ```
 
-Optional extras, from a checkout: `pip install ".[browser]"` adds real-browser fetching, `pip install ".[ai]"` adds the LLM fallback.
+Optional: `scrapling install` downloads a browser for sites that need one, and `pip install ".[ai]"` from a checkout adds the LLM fallback.
 
 Or run from source:
 

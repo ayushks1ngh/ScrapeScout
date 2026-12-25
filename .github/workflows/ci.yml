@@ -27,6 +27,8 @@ jobs:
           python-version: "3.12"
       - run: pip install .
       - run: cd /tmp && scrapescout --version
+      - name: The normal fetch engine is installed, not only the plain fallback
+        run: python -c 'from scrapling.fetchers import Fetcher'
       - name: Core install can fetch and read a page
         run: |
           mkdir /tmp/site && cp tests/fixtures/core_install.html /tmp/site/index.html

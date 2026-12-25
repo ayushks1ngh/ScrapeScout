@@ -23,12 +23,13 @@ dependencies = [
     "dnspython>=2.4.0",
     "free-proxy>=1.1.1",
     "rich>=13.7.0",
-    "scrapling>=0.5",
+    # with [fetchers]: without it Instagram and Linktree refuse the plain HTTP fallback
+    "scrapling[fetchers]>=0.5",
 ]
 
 [project.optional-dependencies]
-# real browser tiers for sites that block plain HTTP (Cloudflare etc.)
-browser = ["scrapling[fetchers]>=0.5"]
+# now part of the core install; kept so existing install commands still work
+browser = []
 # LLM extraction fallback (also needs SCRAPESCOUT_LLM set)
 ai = ["scrapegraphai>=1.0"]
 dev = ["pytest>=8.0", "ruff>=0.5"]
