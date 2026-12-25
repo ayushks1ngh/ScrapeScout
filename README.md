@@ -2,9 +2,8 @@
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
-[![Discord](https://img.shields.io/discord/1467620600267931713?color=7289da&label=Discord&logo=discord&logoColor=white)](https://discord.gg/eneDNUbzcc)
 
-> **Early access** — ScrapeScout is a CLI tool right now. A full web app with dashboard, CRM, and team features is in development. Looking for testers and feedback. Join the [Discord](https://discord.gg/eneDNUbzcc) or open an issue.
+> **Early access**: ScrapeScout is a command-line tool. Testers and feedback are welcome: [open an issue](https://github.com/ayushks1ngh/ScrapeScout/issues).
 
 Lead generation for appointment setters and outbound sales, built around scrapers that repair themselves when sites change. Describe the leads you want in plain English, or paste any URL, and ScrapeScout finds, enriches, verifies, scores and exports them.
 
@@ -90,7 +89,7 @@ Interactive CLI for scraping profiles, enriching leads with contact info, and ex
 - Bulk scraping from username lists (CSV/TXT)
 - Proxy rotation and user-agent rotation
 - Configurable scrape delay and proxy settings
-- Automatic update checker with version enforcement
+- Tells you when a newer version is out
 - Debug logging with `--verbose` flag
 
 ## LinkedIn Setup
@@ -142,10 +141,6 @@ No paid API required. Optional Hunter.io support for additional coverage.
 - GitHub API is limited to 60 requests/hour without a token
 - SMTP verification may be blocked by some mail servers
 - Free proxies are unreliable
-
-## Community
-
-[Discord](https://discord.gg/eneDNUbzcc)
 
 ## Acknowledgements
 
