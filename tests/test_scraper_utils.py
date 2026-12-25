@@ -1,5 +1,5 @@
 import pytest
-from app.scrapers.utils import extract_email, extract_phone, parse_abbreviated_number
+from scrapescout.scrapers.utils import extract_email, extract_phone, parse_abbreviated_number
 
 
 def test_email():

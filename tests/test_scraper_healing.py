@@ -3,9 +3,9 @@ import json
 
 import pytest
 
-from app.healing import engine
-from app.scrapers import tiktok
-from app.scrapers.fetch import FetchResult
+from scrapescout.healing import engine
+from scrapescout.scrapers import tiktok
+from scrapescout.scrapers.fetch import FetchResult
 
 DATA = {'__DEFAULT_SCOPE__': {'webapp.user-detail': {'userInfo': {
     'user': {'uniqueId': 'jane', 'nickname': 'Jane Doe', 'signature': 'Reach me jane@acme.io',

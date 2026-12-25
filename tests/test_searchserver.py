@@ -1,7 +1,7 @@
 import pytest
 
-from app import searchserver
-from app.prospect import engines
+from scrapescout import searchserver
+from scrapescout.prospect import engines
 
 
 def test_start_saves_the_address_and_stop_forgets_it(monkeypatch):

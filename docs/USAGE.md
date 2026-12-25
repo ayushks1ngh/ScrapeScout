@@ -93,3 +93,8 @@ Older `OPENSCRAPPER_*` and `SCOUT_*` names still work, and an existing `~/.opens
 - Discovery uses a search engine's HTML results; it can be rate-limited or blocked.
 - LinkedIn needs your own `li_at` cookie; GitHub's API allows 60 requests/hour without a token.
 - Scraping can break a site's terms of service. Respect them and applicable privacy law when contacting people.
+
+### Releasing a new version (maintainer)
+1. Once only: on PyPI, add a [pending trusted publisher](https://pypi.org/manage/account/publishing/) with project `scrapescout`, owner `ayushks1ngh`, repository `ScrapeScout`, workflow `release.yml`, environment `pypi`.
+2. Set the version in `scrapescout/version.py` and merge it.
+3. Publish a GitHub release with the tag `v` + version, for example `v2.0.0`. The workflow tests, builds and uploads it.

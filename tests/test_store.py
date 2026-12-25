@@ -6,12 +6,12 @@ import time
 
 import pytest
 
-from app.config import home
-from app.export import write_csv
-from app.lead.detect import Detected
-from app.prospect import pipeline
-from app.prospect.query import SearchPlan
-from app.store import Store, parse_target
+from scrapescout.config import home
+from scrapescout.export import write_csv
+from scrapescout.lead.detect import Detected
+from scrapescout.prospect import pipeline
+from scrapescout.prospect.query import SearchPlan
+from scrapescout.store import Store, parse_target
 
 
 @pytest.fixture
@@ -97,3 +97,21 @@ def test_old_leads_are_deleted_and_the_file_is_private(store):
     assert store.purge(90) == 1
     if os.name == 'posix':
         assert stat.S_IMODE((home() / 'leads.db').stat().st_mode) == 0o600
+
+
+def test_new_only_looks_further_to_fill_the_list(store):
+    people = [f'p{i}' for i in range(30)]
+    asked = []
+
+    def discover(plan, per_platform):
+        asked.append(per_platform)
+        return {'instagram': [det(n) for n in people[:per_platform]]}
+
+    def go():
+        out = pipeline.run(SearchPlan(), per_platform=3, discover_fn=discover, store=store, new_only=True, workers=1,
+                           scrape_fn=lambda d: {'platform': 'instagram', 'username': d.identifier}, enrich_fn=lambda l: l)
+        store.mark_exported(out['leads'])
+        return sorted(l['username'] for l in out['leads']), out['stats']['already_exported']
+    assert go() == (['p0', 'p1', 'p2'], 0)
+    assert go() == (['p3', 'p4', 'p5'], 3)
+    assert asked == [15, 15]

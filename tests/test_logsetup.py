@@ -3,7 +3,7 @@ import logging
 
 import pytest
 
-from app import logsetup
+from scrapescout import logsetup
 
 
 @pytest.fixture(autouse=True)
@@ -55,14 +55,14 @@ def test_verbose_enables_debug(tmp_path):
 def test_json_lines(tmp_path):
     f = tmp_path / 'j.log'
     logsetup.setup_logging(log_file=f, json_lines=True)
-    logging.getLogger('app.x').warning('boom %s', 'now')
+    logging.getLogger('scrapescout.x').warning('boom %s', 'now')
     try:
         raise ValueError('bad li_at=SECRETCOOKIE')
     except ValueError:
-        logging.getLogger('app.x').exception('failed')
+        logging.getLogger('scrapescout.x').exception('failed')
     flush()
     rows = [json.loads(line) for line in f.read_text().splitlines()]
-    assert rows[0]['msg'] == 'boom now' and rows[0]['level'] == 'WARNING' and rows[0]['logger'] == 'app.x'
+    assert rows[0]['msg'] == 'boom now' and rows[0]['level'] == 'WARNING' and rows[0]['logger'] == 'scrapescout.x'
     assert 'SECRETCOOKIE' not in json.dumps(rows[1]) and 'exc' in rows[1]
 
 

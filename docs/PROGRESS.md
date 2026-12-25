@@ -6,6 +6,8 @@ Newest first. One entry per work session: what changed, what's next, blockers.
 - `find` works end to end without paid services: OpenStreetMap for local businesses, a private SearXNG server (`search-server start`), GitHub's and Twitch's own search. Tried live for Instagram and YouTube.
 - Stored leads with resume and `--new`; do-not-contact list applied to every export; stored leads expire.
 - A company site guessed from a headline must name the company. Names are cleaned before guessing addresses. A network that blocks port 25 is noticed after two servers.
+- The Python package is now called `scrapescout` (was `app`, a name that would clash once installed); older entries below use the old paths. Release workflow added; the built package was installed and tried in a clean environment.
+- `--new` looks further down the results to fill the list. Twitch is searched by topic. Busy map servers are asked again, then the last saved answer is used.
 - **Next:** measure email accuracy (needs addresses whose owners agreed); TikTok from a network that can reach it; release.
 
 ## 2026-12-24

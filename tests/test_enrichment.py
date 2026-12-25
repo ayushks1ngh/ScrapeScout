@@ -1,7 +1,7 @@
 """Pure-logic tests for LeadEnricher (no network)."""
 import pytest
 
-from app.scrapers.enrichment import LeadEnricher
+from scrapescout.scrapers.enrichment import LeadEnricher
 
 
 @pytest.fixture

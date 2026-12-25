@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from app import config
+from scrapescout import config
 
 
 @pytest.fixture(autouse=True)
@@ -91,7 +91,7 @@ def test_env_file_is_private(tmp_path):
 
 
 def test_linkedin_cookie_saved_in_settings_is_used(tmp_path, monkeypatch):
-    from app.scrapers.linkedin import _get_li_cookie
+    from scrapescout.scrapers.linkedin import _get_li_cookie
     monkeypatch.setenv('LINKEDIN_COOKIE', 'h' * 60)
     assert _get_li_cookie() == 'h' * 60
     monkeypatch.setitem(os.environ, 'SCRAPESCOUT_LINKEDIN_COOKIE', '')

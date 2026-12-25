@@ -1,8 +1,8 @@
 import csv
 
-from app.lead.detect import Detected
-from app.prospect import pipeline
-from app.prospect.query import SearchPlan
+from scrapescout.lead.detect import Detected
+from scrapescout.prospect import pipeline
+from scrapescout.prospect.query import SearchPlan
 
 
 def det(name, platform='instagram'):

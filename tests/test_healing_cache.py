@@ -1,6 +1,6 @@
 import pytest
 
-from app.healing.cache import MAX_MISSES, Cache
+from scrapescout.healing.cache import MAX_MISSES, Cache
 
 
 @pytest.fixture

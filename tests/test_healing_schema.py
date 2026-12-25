@@ -1,4 +1,4 @@
-from app.healing.schema import is_valid, normalize
+from scrapescout.healing.schema import is_valid, normalize
 
 
 def test_normalize_cleans_values():

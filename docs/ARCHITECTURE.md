@@ -2,14 +2,16 @@
 
 ## Current state
 ```
-scrapescout.py           entry point: argv handling, main loop, `lead` / `find` subcommands
-app/cli/
+scrapescout.py           launcher for a source checkout
+scrapescout/__main__.py  entry point: argv handling, main loop, subcommands
+scrapescout/version.py   the one place the version is written
+scrapescout/cli/
   ui.py                   console, theme, banner, menu, shared display helpers
   flows.py                per-platform interactive flows, scrape -> enrich -> export loop
   settings.py             settings screen, export browser
   smart.py                smart scrape, find, any-URL lead, health report
   updates.py              background release check
-app/scrapers/
+scrapescout/scrapers/
   fetch.py                tiered fetch: http -> stealth -> browser (Scrapling), legacy httpx
   ai.py                   optional LLM extraction (ScrapeGraphAI), uses fetch() for pages
   stealth.py, utils.py    proxy / UA / text helpers
@@ -36,18 +38,17 @@ Principles:
 - Everything fetches through `fetch()`; no scraper talks to the network directly.
 - LLM use is optional and last-resort, to control cost and keep the tool usable offline.
 - One lead schema shared by all scrapers and the exporter.
-- `scrapescout.py` shrinks to UI only; logic moves into `app/`.
 
 ## Phase 3-4 modules
-- `app/lead/`: `detect.py` (URL -> platform/account), `any_url.py` (`lead_from_url`)
-- `app/prospect/`: `query.py` (text -> SearchPlan), `discover.py` (search-engine profile discovery), `pipeline.py` (scrape -> enrich -> filter -> dedupe -> score -> rank -> CSV)
-- `app/quality/`: `identity.py` (same-person evidence, noisy-or, threshold 0.8), `merge.py` (clusters + merged lead), `scoring.py` (0-100 with reasons)
+- `scrapescout/lead/`: `detect.py` (URL -> platform/account), `any_url.py` (`lead_from_url`)
+- `scrapescout/prospect/`: `query.py` (text -> SearchPlan), `discover.py` (search-engine profile discovery), `pipeline.py` (scrape -> enrich -> filter -> dedupe -> score -> rank -> CSV)
+- `scrapescout/quality/`: `identity.py` (same-person evidence, noisy-or, threshold 0.8), `merge.py` (clusters + merged lead), `scoring.py` (0-100 with reasons)
 
 ## Open design questions
 - Where the selector cache lives (SQLite vs JSON) -> D-003
 - How discovery finds candidates without official search APIs -> Phase 3
 
-## Phase 1 design: self-healing extraction (`app/healing/`)
+## Phase 1 design: self-healing extraction (`scrapescout/healing/`)
 
 Each platform keeps its existing parser (tier 1). When it returns nothing or an invalid lead, `heal()` walks the ladder and stops at the first valid result:
 

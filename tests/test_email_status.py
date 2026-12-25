@@ -5,10 +5,10 @@ from types import SimpleNamespace
 import dns.resolver
 import pytest
 
-from app.quality.merge import merge
-from app.quality.scoring import score
-from app.scrapers import emailguess
-from app.scrapers.enrichment import LeadEnricher
+from scrapescout.quality.merge import merge
+from scrapescout.quality.scoring import score
+from scrapescout.scrapers import emailguess
+from scrapescout.scrapers.enrichment import LeadEnricher
 
 OK = (250, b'2.1.5 OK')
 GONE = (550, b'5.1.1 user unknown')

@@ -1,4 +1,4 @@
-from app.scrapers import contacts, emailguess
+from scrapescout.scrapers import contacts, emailguess
 
 
 def test_find_links_adds_scheme_and_trims():

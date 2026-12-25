@@ -1,6 +1,6 @@
 import pytest
 
-from app.quality.identity import POSSIBLE, _names, domain_of, match, norm_name, norm_phone, same_person
+from scrapescout.quality.identity import POSSIBLE, _names, domain_of, match, norm_name, norm_phone, same_person
 
 
 def L(**kw):

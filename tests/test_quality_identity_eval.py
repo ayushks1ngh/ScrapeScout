@@ -6,7 +6,7 @@ accept missing. Treat the numbers as a regression guard, not as accuracy on real
 import json
 from pathlib import Path
 
-from app.quality.identity import same_person
+from scrapescout.quality.identity import same_person
 
 PAIRS = json.loads((Path(__file__).parent / 'fixtures' / 'identity_pairs.json').read_text())
 

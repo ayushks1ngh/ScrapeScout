@@ -1,4 +1,4 @@
-from app.quality.scoring import apply, explain, score
+from scrapescout.quality.scoring import apply, explain, score
 
 
 def test_empty_lead_scores_zero_with_reasons():

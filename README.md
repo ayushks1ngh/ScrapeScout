@@ -2,9 +2,8 @@
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
-[![Discord](https://img.shields.io/discord/1467620600267931713?color=7289da&label=Discord&logo=discord&logoColor=white)](https://discord.gg/eneDNUbzcc)
 
-> **Early access** — ScrapeScout is a CLI tool right now. A full web app with dashboard, CRM, and team features is in development. Looking for testers and feedback. Join the [Discord](https://discord.gg/eneDNUbzcc) or open an issue.
+> **Early access**: ScrapeScout is a command-line tool. Testers and feedback are welcome: [open an issue](https://github.com/ayushks1ngh/ScrapeScout/issues).
 
 Lead generation for appointment setters and outbound sales, built around scrapers that repair themselves when sites change. Describe the leads you want in plain English, or paste any URL, and ScrapeScout finds, enriches, verifies, scores and exports them.
 
@@ -19,21 +18,21 @@ Lead generation for appointment setters and outbound sales, built around scraper
 - **Evidence for every contact**: each email and phone comes with the page it was found on, and emails carry a checked status.
 - **Health reporting**: `scrapescout check` tests every platform from your connection; see which scrapers healed and which tier served each lead.
 
-![ScrapeScout CLI](screenshot.png)
+![ScrapeScout CLI](https://raw.githubusercontent.com/ayushks1ngh/ScrapeScout/main/docs/screenshot.svg)
 
 ## Install
 
-From PyPI-style packaging (works from a checkout today):
+Needs Python 3.10 or newer.
 
 ```
-pip install .                 # core
-pip install ".[browser]"      # + real-browser fetch tiers for Cloudflare-style blocks
-pip install ".[ai]"           # + LLM extraction fallback
+pip install git+https://github.com/ayushks1ngh/ScrapeScout
 scrapescout                  # interactive menu
-scrapescout find "yoga studio owners in Austin with 5k+ followers on instagram"
+scrapescout find "dentists in Pune"
 scrapescout lead https://example.com/about
 scrapescout check            # which platforms work from your connection
 ```
+
+Optional extras, from a checkout: `pip install ".[browser]"` adds real-browser fetching, `pip install ".[ai]"` adds the LLM fallback.
 
 Or run from source:
 
@@ -51,15 +50,15 @@ Local businesses (OpenStreetMap), GitHub and Twitch need no setup. For Instagram
 scrapescout search-server start
 ```
 
-No API keys or paid services are needed. Details: [docs/USAGE.md](docs/USAGE.md).
+No API keys or paid services are needed. Details: [docs/USAGE.md](https://github.com/ayushks1ngh/ScrapeScout/blob/main/docs/USAGE.md).
 
 ## Usage
 
 ```bash
-python scrapescout.py
-python scrapescout.py --verbose   # enable debug logging
-python scrapescout.py --version
-python scrapescout.py --help
+scrapescout
+scrapescout --verbose   # enable debug logging
+scrapescout --version
+scrapescout --help
 ```
 
 Interactive CLI for scraping profiles, enriching leads with contact info, and exporting to CSV.
@@ -90,7 +89,7 @@ Interactive CLI for scraping profiles, enriching leads with contact info, and ex
 - Bulk scraping from username lists (CSV/TXT)
 - Proxy rotation and user-agent rotation
 - Configurable scrape delay and proxy settings
-- Automatic update checker with version enforcement
+- Tells you when a newer version is out
 - Debug logging with `--verbose` flag
 
 ## LinkedIn Setup
@@ -143,17 +142,13 @@ No paid API required. Optional Hunter.io support for additional coverage.
 - SMTP verification may be blocked by some mail servers
 - Free proxies are unreliable
 
-## Community
-
-[Discord](https://discord.gg/eneDNUbzcc)
-
 ## Acknowledgements
 
-ScrapeScout (previously OpenScrapper) began as a fork of [kiryano/Scout](https://github.com/kiryano/Scout) (MIT) and has since been substantially reworked and extended. The original copyright notice is kept in `LICENSE`, as the license requires. It also builds on [Scrapling](https://github.com/D4Vinci/Scrapling) for fetching and anti-bot handling and, optionally, [ScrapeGraphAI](https://github.com/ScrapeGraphAI/Scrapegraph-ai) for LLM extraction. See [`docs/CREDITS.md`](docs/CREDITS.md).
+ScrapeScout (previously OpenScrapper) began as a fork of [kiryano/Scout](https://github.com/kiryano/Scout) (MIT) and has since been substantially reworked and extended. The original copyright notice is kept in `LICENSE`, as the license requires. It also builds on [Scrapling](https://github.com/D4Vinci/Scrapling) for fetching and anti-bot handling and, optionally, [ScrapeGraphAI](https://github.com/ScrapeGraphAI/Scrapegraph-ai) for LLM extraction. See [`docs/CREDITS.md`](https://github.com/ayushks1ngh/ScrapeScout/blob/main/docs/CREDITS.md).
 
 ## Docs
 
-[Usage guide](docs/USAGE.md). Roadmap, architecture and decision log live in [`docs/`](docs/README.md).
+[Usage guide](https://github.com/ayushks1ngh/ScrapeScout/blob/main/docs/USAGE.md). Roadmap, architecture and decision log live in [`docs/`](https://github.com/ayushks1ngh/ScrapeScout/blob/main/docs/README.md).
 
 ## License
 
