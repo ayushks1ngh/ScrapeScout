@@ -73,3 +73,21 @@ def test_blocked_port_is_noticed_instead_of_waited_for(monkeypatch):
     monkeypatch.setattr(emailguess.dns.resolver, 'resolve', lambda d, t: [NS(preference=1, exchange='mx.' + d)])
     reasons = [emailguess.verify_smtp(f'a@{d}.example')['reason'] for d in 'wxyz']
     assert len(dialled) == 2 and 'port 25' in reasons[-1]
+
+
+def test_best_email_on_a_page_comes_first():
+    from scrapescout.scrapers import contacts
+    html = """<script>{"dsn": "https://4b4f5344ccd92dd895e85f0c42fb4fcc@errors.tool.io/1", "x": "user@domain.com"}</script>
+        Built by studio@webagency.de. Privacy: privacy@acme.io, accessibility@hotelgroup.com, noreply@acme.io
+        shop@gmail.com <a href="mailto:hello%40acme.io?subject=Hi">Mail</a> bob&#64;acme.io"""
+    assert contacts.page_emails(html, 'https://www.acme.io/leeds') == [
+        'hello@acme.io', 'bob@acme.io', 'shop@gmail.com', 'studio@webagency.de', 'privacy@acme.io']
+
+
+def test_contact_pages_are_read_from_the_links():
+    from scrapescout.scrapers import contacts
+    html = """<a href="/ueber-uns">Über uns</a> <a href='/de/impressum#top'>Impressum</a> <a href="/de/impressum/">Impressum</a> <a href="/seite7"><b>Kontakt</b></a>
+        <a href="https://other.example/contact">Contact</a> <a href="/about/cookie-policy">About cookies</a>
+        <a href="mailto:a@b.co">Contact</a> <a href="/">Contact</a>"""
+    assert contacts.contact_pages(html, 'https://acme.de/') == [
+        'https://acme.de/de/impressum', 'https://acme.de/seite7', 'https://acme.de/ueber-uns']

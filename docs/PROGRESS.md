@@ -8,7 +8,8 @@ Newest first. One entry per work session: what changed, what's next, blockers.
 - A company site guessed from a headline must name the company. Names are cleaned before guessing addresses. A network that blocks port 25 is noticed after two servers.
 - The Python package is now called `scrapescout` (was `app`, a name that would clash once installed); older entries below use the old paths. Release workflow added; the built package was installed and tried in a clean environment.
 - `--new` looks further down the results to fill the list. Twitch is searched by topic. Busy map servers are asked again, then the last saved answer is used.
-- **Next:** measure email accuracy (needs addresses whose owners agreed); TikTok from a network that can reach it; release.
+- Email finder measured against 62 businesses that publish their email on OpenStreetMap (that email was hidden first; Germany and Edinburgh): exact match 31 -> 38, any email 44 -> 50, none lost. It now follows a site's own contact and imprint links, ranks the enquiries inbox first and ignores placeholders. Deliverability was not tested, and emails that sites hide from scrapers are left alone.
+- **Next:** personal emails (needs addresses whose owners agreed); TikTok from a network that can reach it; publish to PyPI.
 
 ## 2026-12-24
 - Renamed to ScrapeScout (D-007).
