@@ -16,6 +16,8 @@ jobs:
           python-version: "3.12"
       - run: pip install build twine pytest .
       - run: python -m pytest -q
+      - name: The normal fetch engine is installed, not only the plain fallback
+        run: python -c 'from scrapling.fetchers import Fetcher'
       - name: The tag matches the version
         env:
           TAG: ${{ github.event.release.tag_name }}

@@ -3,7 +3,7 @@
 ## Install
 ```
 pip install .                 # core
-pip install ".[browser]"      # real-browser tiers (Cloudflare-style blocks)
+scrapling install            # optional: downloads a browser for sites that need one
 pip install ".[ai]"           # LLM extraction fallback
 ```
 Settings live in a `.env` file (see `.env.example`). A source checkout uses its own `.env`; an installed copy uses `./.env` if present, otherwise `~/.scrapescout/.env`. Override with `SCRAPESCOUT_ENV=/path/to/file`.
