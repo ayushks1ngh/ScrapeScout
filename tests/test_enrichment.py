@@ -71,3 +71,31 @@ def test_lead_score_bounds_and_components(e):
     assert e._calculate_lead_score(full) == 100  # capped
     assert e._calculate_lead_score({'email': 'a@b.io'}) == 30
     assert e._calculate_lead_score({'follower_count': 10}) == 5
+
+
+def _site(monkeypatch, pages):
+    asked = []
+    monkeypatch.setattr(LeadEnricher, '_fetch_page', lambda self, url: asked.append(url) or pages.get(url))
+    monkeypatch.setattr('scrapescout.scrapers.enrichment.random_delay', lambda *a: None)
+    return asked
+
+
+def test_a_weak_email_on_the_home_page_does_not_end_the_search(monkeypatch):
+    asked = _site(monkeypatch, {
+        'https://acme.de/berlin': 'site by dev@agency.example.org tel <a href="tel:+493012345678">call</a> <a href="/kontakt">Kontakt</a>',
+        'https://acme.de/kontakt': '<a href="mailto:info@acme.de">Mail</a>'})
+    out = LeadEnricher()._deep_scrape_website('https://acme.de/berlin')
+    assert (out['email'], out['email_url']) == ('info@acme.de', 'https://acme.de/kontakt')
+    assert asked == ['https://acme.de/berlin', 'https://acme.de/kontakt']
+
+
+def test_usual_pages_are_tried_when_nothing_is_linked(monkeypatch):
+    asked = _site(monkeypatch, {'https://acme.de/berlin': 'hello'})
+    LeadEnricher()._deep_scrape_website('https://acme.de/berlin')
+    assert asked[1:3] == ['https://acme.de/contact', 'https://acme.de/contact-us']
+
+
+def test_no_personal_name_is_invented_for_a_business(monkeypatch):
+    _site(monkeypatch, {})
+    out = LeadEnricher().enrich_lead({'platform': 'openstreetmap', 'full_name': 'Carex Clinic', 'website': 'https://carex.example'})
+    assert not out.get('email') and not out.get('possible_emails')

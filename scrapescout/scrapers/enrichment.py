@@ -14,6 +14,8 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 import httpx
 
+from urllib.parse import urlparse
+
 from scrapescout.scrapers import contacts, emailguess
 from scrapescout.scrapers.ai import ai_enabled, ai_enrich_website
 from scrapescout.scrapers.fetch import fetch
@@ -31,7 +33,7 @@ def norm(text: str) -> str:
 # Sites that only ever hold the platform's own contact details.
 UNHELPFUL_SITES = ('youtube.com', 'youtu.be', 'instagram.com', 'tiktok.com', 'twitter.com', 'x.com',
                    'facebook.com', 'linktr.ee', 'stan.store', 'beacons.ai', 'bit.ly', 'spotify.com')
-SITE_PAGES = ('', '/contact', '/contact-us', '/about', '/about-us')
+SITE_PAGES = ('/contact', '/contact-us', '/about', '/about-us')   # tried when the home page links to none
 BIO_KEYWORDS = ('coach', 'consultant', 'ceo', 'founder', 'entrepreneur', 'agency', 'business',
                 'owner', 'director', 'manager')
 
@@ -101,7 +103,8 @@ class LeadEnricher:
         work_domain = company_domain or (self._extract_domain(website) if site_ok else None)
         work_site = 'https://' + work_domain if work_domain else None
 
-        if name and work_site:
+        is_person = lead_data.get('platform') != 'openstreetmap'     # "Carex Clinic" has no first and last name
+        if name and work_site and is_person:
             predicted = self._predict_email_from_pattern(name, work_site, site_emails)
             if predicted:
                 candidates.append((predicted, 'pattern'))
@@ -127,7 +130,7 @@ class LeadEnricher:
                         email_status=best['status'], email_status_reason=best['reason'],
                         email_checked_at=best['checked_at'],
                         email_url=seen_on.get(best['email'].lower(), ''))
-        elif name and work_site:
+        elif name and work_site and is_person:
             guesses = [email for email, source in candidates if source in emailguess.GUESSED]
             guesses += self._generate_email_candidates(name, work_site)
             lead['possible_emails'] = list(dict.fromkeys(guesses))
@@ -207,29 +210,38 @@ class LeadEnricher:
         return None
 
     def _deep_scrape_website(self, website: str) -> Dict:
-        """Visit the home, contact and about pages, stopping once an email and phone are in hand."""
+        """Read the given page, then the contact pages it links to, until a good email and a phone are in hand."""
         if not website.startswith('http'):
             website = 'https://' + website
-        base = website.rstrip('/')
         out: Dict = {'email': None, 'phone': None, 'all_emails': []}
         from scrapescout.lead.any_url import social_links      # that module needs this one
         everything: List[str] = []
 
-        for suffix in SITE_PAGES:
-            html = self._fetch_page(base + suffix if suffix else website)
+        parts = urlparse(website)
+        root = f'{parts.scheme}://{parts.netloc}'
+        queue, seen = [website], set()
+        while queue:
+            page_url = queue.pop(0)
+            seen.add(page_url.rstrip('/'))
+            html = self._fetch_page(page_url)
+            if page_url == website:
+                linked = contacts.contact_pages(html or '', website)
+                queue = linked or [root + suffix for suffix in SITE_PAGES]
+                queue = [u for u in queue if u.rstrip('/') not in seen]
             if not html:
                 continue
             out['socials'] = {**social_links(html), **out.get('socials', {})}
-            emails = contacts.find_emails(html)
+            emails = contacts.page_emails(html, website)
             everything.extend(emails)
-            page_url, phone = (base + suffix if suffix else website), contacts.find_phone(html)
-            if emails and not out['email']:
+            phone = contacts.find_phone(html)
+            if emails and (not out['email'] or contacts.fit(emails[0], website) > contacts.fit(out['email'], website)):
                 out['email'], out['email_url'] = emails[0], page_url
             if phone and not out['phone']:
                 out['phone'], out['phone_url'] = phone, page_url
-            if out['email'] and out['phone']:
+            if out['email'] and out['phone'] and contacts.fit(out['email'], website) >= 2:
                 break
-            random_delay(0.3, 0.8)
+            if queue:
+                random_delay(0.3, 0.8)
 
         if not out['email'] and ai_enabled():  # last resort: let the LLM read the site
             ai = ai_enrich_website(website)

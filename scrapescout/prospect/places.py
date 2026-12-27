@@ -33,6 +33,7 @@ DATA = ('https://overpass-api.de/api/interpreter', 'https://overpass.private.cof
 MAX_ELEMENTS = 400
 KEEP_MAP_DAYS = 7
 BUSY_PAUSE = 6
+MAX_WAIT = 25   # seconds after which no further map server is asked
 
 # words in a search -> (what to call it, OpenStreetMap tags, also match this in the name)
 _KINDS: List[Tuple[Tuple[str, ...], str, Tuple[str, ...], str]] = [
@@ -134,7 +135,7 @@ def _request(name: str, method: str, url: str, timeout: int, **kw) -> Any:
                                 headers={'User-Agent': USER_AGENT}, **kw)
     except requests.exceptions.RequestException as exc:
         raise SearchBlocked(f'{name} could not be reached ({type(exc).__name__})') from None
-    if resp.status_code in (429, 504):
+    if resp.status_code in (429, 502, 503, 504):
         raise SearchBlocked(f'{name} is busy; try again in a minute')
     if resp.status_code != 200:
         raise SearchBlocked(f'{name} answered HTTP {resp.status_code}')
@@ -168,7 +169,10 @@ def _map_data(query: str) -> Dict[str, Any]:
 def _ask_map(query: str) -> Dict[str, Any]:
     own = env('OVERPASS_URL').strip()
     servers = (own,) if own else DATA
+    started = time.monotonic()
     for i, server in enumerate(servers * 2):
+        if i and time.monotonic() - started > MAX_WAIT:
+            break
         if i == len(servers):      # everyone was busy: one more round after a pause
             time.sleep(BUSY_PAUSE)
         try:
