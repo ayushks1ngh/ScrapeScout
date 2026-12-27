@@ -16,6 +16,7 @@ import httpx
 
 from urllib.parse import urlparse
 
+from scrapescout import firecrawl
 from scrapescout.scrapers import contacts, emailguess
 from scrapescout.scrapers.ai import ai_enabled, ai_enrich_website
 from scrapescout.scrapers.fetch import fetch
@@ -198,11 +199,19 @@ class LeadEnricher:
         about = norm(lead.get('company') or lead.get('headline') or '')
         return len(slug) >= 4 and slug in heard and slug in about
 
-    def _fetch_page(self, url: str) -> Optional[str]:
+    def _fetch_page(self, url: str, render: bool = True) -> Optional[str]:
+        """The page's HTML. `render=False` for addresses we only guess exist: not worth a browser."""
         try:
             res = fetch(url, timeout=15, public_only=True)  # the link came from a stranger's profile
-            if res and res.ok:
-                return res.text
+            if res is None:
+                return (render and firecrawl.render(url)) or None
+            if res.ok:
+                target = contacts.forwards_to(res.text, url)
+                if target:
+                    res = fetch(target, timeout=15, public_only=True) or res
+                if render and res.ok and firecrawl.is_empty_shell(res.text):
+                    return firecrawl.render(target or url) or res.text
+                return res.text if res.ok else None
         except ProxyUnavailable:
             raise
         except Exception as exc:
@@ -219,11 +228,11 @@ class LeadEnricher:
 
         parts = urlparse(website)
         root = f'{parts.scheme}://{parts.netloc}'
-        queue, seen = [website], set()
+        queue, seen, linked = [website], set(), []
         while queue:
             page_url = queue.pop(0)
             seen.add(page_url.rstrip('/'))
-            html = self._fetch_page(page_url)
+            html = self._fetch_page(page_url) if page_url == website or linked else self._fetch_page(page_url, render=False)
             if page_url == website:
                 linked = contacts.contact_pages(html or '', website)
                 queue = linked or [root + suffix for suffix in SITE_PAGES]

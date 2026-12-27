@@ -16,7 +16,7 @@ def offline(monkeypatch):
     monkeypatch.setattr(enrichment, 'scrape_link_page', lambda url: opened.append(url) or dict(PAGE))
     monkeypatch.setattr(enrichment, 'random_delay', lambda *a: None)
     monkeypatch.setattr(enrichment, 'ai_enabled', lambda: False)
-    monkeypatch.setattr(LeadEnricher, '_fetch_page', lambda self, url: None)
+    monkeypatch.setattr(LeadEnricher, '_fetch_page', lambda self, url, **kw: None)
     monkeypatch.setattr(LeadEnricher, '_find_company_domain', lambda self, lead: None)
     monkeypatch.setattr(enrichment.emailguess, 'verify_smtp',
                         lambda email: {'status': 'unknown', 'reason': 'not checked', 'checked_at': 'now'})
@@ -45,7 +45,7 @@ def test_an_own_website_is_kept_and_a_link_page_is_not_reopened(offline):
 
 def test_where_a_website_email_was_found(offline, monkeypatch):
     pages = {'https://acme.io/contact': 'write to hi@acme.io or (555) 123-4567'}
-    monkeypatch.setattr(LeadEnricher, '_fetch_page', lambda self, url: pages.get(url))
+    monkeypatch.setattr(LeadEnricher, '_fetch_page', lambda self, url, **kw: pages.get(url))
     out = LeadEnricher().enrich_lead({'platform': 'youtube', 'website': 'https://acme.io'})
     assert out['email_url'] == out['phone_url'] == 'https://acme.io/contact'
 
@@ -67,6 +67,6 @@ def test_own_website_and_scheme():
 @pytest.mark.parametrize('title,used', [('Acme Corp - Tools', True), ('Domain for sale', False)])
 def test_guessed_company_site_must_name_the_company(offline, monkeypatch, title, used):
     monkeypatch.setattr(LeadEnricher, '_find_company_domain', lambda self, lead: 'acme.com')
-    monkeypatch.setattr(LeadEnricher, '_fetch_page', lambda self, url: f'<title>{title}</title> sales@acme.com')
+    monkeypatch.setattr(LeadEnricher, '_fetch_page', lambda self, url, **kw: f'<title>{title}</title> sales@acme.com')
     out = LeadEnricher().enrich_lead({'platform': 'linkedin', 'headline': 'CEO at Acme', 'website': ''})
     assert (out.get('email') == 'sales@acme.com') is used

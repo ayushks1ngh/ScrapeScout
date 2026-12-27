@@ -75,7 +75,7 @@ def test_lead_score_bounds_and_components(e):
 
 def _site(monkeypatch, pages):
     asked = []
-    monkeypatch.setattr(LeadEnricher, '_fetch_page', lambda self, url: asked.append(url) or pages.get(url))
+    monkeypatch.setattr(LeadEnricher, '_fetch_page', lambda self, url, **kw: asked.append(url) or pages.get(url))
     monkeypatch.setattr('scrapescout.scrapers.enrichment.random_delay', lambda *a: None)
     return asked
 

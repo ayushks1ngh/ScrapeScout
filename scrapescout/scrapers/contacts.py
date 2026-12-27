@@ -11,16 +11,18 @@ JUNK_EMAIL_DOMAINS = ('example.com', 'test.com', 'email.com', 'youremail.com', '
                       'wixpress.com', 'googleapis.com', 'w3.org', 'schema.org', 'gravatar.com',
                       'wordpress.com', 'domain.com', 'yourdomain.com', 'mysite.com', 'yoursite.com', 'website.com',
                       'company.com', 'mustermann.de', 'musterfirma.de')
-_ROBOT_LOCAL = re.compile(r'[0-9a-f]{24,}|no-?reply|do-?not-?reply|mailer-daemon', re.I)
+_ROBOT_LOCAL = re.compile(r'[0-9a-f]{24,}|example|filler|placeholder|your-?(?:name|e?mail)|(?:max|maxi|erika)[._-]?muster(?:mann|frau)|'
+                          r'(?:deine?|ihre?)-?(?:name|e?mail|adresse|daten)|no-?reply|do-?not-?reply|mailer-daemon', re.I)
 # Real inboxes, but not where a business reads its enquiries.
 _DEPARTMENT = re.compile(r'privacy|datenschutz|dataprotection|gdpr|dsgvo|dpo|legal|compliance|accessibility|abuse|'
                          r'webmaster|jobs?|careers?|karriere|bewerbung|recruit|press|presse|media|billing|invoice|'
-                         r'rechnung|newsletter|loyalty|club|investor', re.I)
+                         r'rechnung|newsletter|marketing|loyalty|club|investor', re.I)
 FREE_MAIL = {'gmail.com', 'googlemail.com', 'yahoo.com', 'yahoo.co.uk', 'yahoo.in', 'yahoo.co.in', 'hotmail.com',
              'hotmail.co.uk', 'outlook.com', 'live.com', 'icloud.com', 'aol.com', 'btinternet.com', 'gmx.de', 'gmx.net',
              'web.de', 't-online.de', 'freenet.de', 'posteo.de', 'mailbox.org', 'proton.me', 'protonmail.com',
              'rediffmail.com', 'orange.fr', 'wanadoo.fr', 'free.fr', 'libero.it'}
 _MAILTO = re.compile(r'href\s*=\s*["\']?\s*mailto:([^"\'>?\s]+)', re.I)
+_REFRESH = re.compile(r'<meta[^>]*http-equiv\s*=\s*["\']?refresh[^>]*?url\s*=\s*["\']?([^"\'>]+)', re.I)
 _ANCHOR = re.compile(r'<a\b[^>]*?href\s*=\s*["\']([^"\']+)["\'][^>]*>(.*?)</a>', re.I | re.S)
 _CONTACT = re.compile(r'contact|kontakt|impressum|imprint|contatt|get[ -]in[ -]touch|reach[ -]us|find[ -]us', re.I)
 _POLICY = re.compile(r'cookie|privacy|polic(?:y|ies)|terms', re.I)
@@ -55,7 +57,9 @@ def fit(email: str, site: str) -> int:
     local, _, domain = email.lower().partition('@')
     host = (domain_of(site) or '').lower()
     own = domain == host or host.endswith('.' + domain) or domain.endswith('.' + host)
-    return (3 if own else 2 if domain in FREE_MAIL else 0) - (3 if _DEPARTMENT.search(local) else 0)
+    # acme.com/leeds is the Leeds branch, so leeds@ beats info@
+    branch = own and any(word in local for word in re.findall(r'[^\W\d_]{4,}', unquote(urlparse(site).path).lower()))
+    return (3 if own else 2 if domain in FREE_MAIL else 0) + branch - (3 if _DEPARTMENT.search(local) else 0)
 
 
 def page_emails(html: str, site: str) -> List[str]:
@@ -66,6 +70,14 @@ def page_emails(html: str, site: str) -> List[str]:
     clickable = {e.lower() for e in linked}
     unique = [e for e in unique if fit(e, site) >= 0]       # another company's privacy desk is no lead
     return sorted(unique, key=lambda e: (-fit(e, site), e.lower() not in clickable))
+
+
+def forwards_to(html: str, page_url: str) -> str:
+    """Where a page with <meta http-equiv="refresh"> sends its visitors, when that is on the same site."""
+    tag = _REFRESH.search(html or '')
+    target = urljoin(page_url, unescape(tag.group(1)).strip()) if tag else ''
+    same = domain_of(target) == domain_of(page_url) if target.startswith('http') else False
+    return target if same and target.rstrip('/') != page_url.rstrip('/') else ''
 
 
 def contact_pages(html: str, page_url: str, limit: int = 3) -> List[str]:
