@@ -7,3 +7,5 @@
 | [ScrapeGraphAI/Scrapegraph-ai](https://github.com/ScrapeGraphAI/Scrapegraph-ai) | Dependency: optional LLM extraction | MIT (verify on release) |
 
 Rule: when adding a dependency or borrowing an idea/code, add a row here in the same change.
+
+- [Firecrawl](https://github.com/firecrawl/firecrawl) (AGPL-3.0): its browser service can be run next to ScrapeScout as an optional, unmodified container. No Firecrawl code is included here.

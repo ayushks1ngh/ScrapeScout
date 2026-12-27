@@ -2,6 +2,11 @@
 
 Newest first. One entry per work session: what changed, what's next, blockers.
 
+## 2026-12-28
+- 2.0.0 is on PyPI.
+- Optional Firecrawl browser (`firecrawl start`). Measured first: 2 of 38 sites without an email recovered, none in a fresh test of 76 businesses, no time lost. Kept optional for that reason; the full five-container Firecrawl server would add nothing we use.
+- Forwarding pages are followed, more placeholders are ignored, the branch named in the web address is preferred.
+
 ## 2026-12-25
 - `find` works end to end without paid services: OpenStreetMap for local businesses, a private SearXNG server (`search-server start`), GitHub's and Twitch's own search. Tried live for Instagram and YouTube.
 - Stored leads with resume and `--new`; do-not-contact list applied to every export; stored leads expire.

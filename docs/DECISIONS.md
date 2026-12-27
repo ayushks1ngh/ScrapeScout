@@ -9,6 +9,11 @@ Format: ID, date, status, decision, why, alternatives.
 - Compatibility: `OPENSCRAPPER_*` and `SCOUT_*` settings are still read, and an existing `~/.openscrapper` folder keeps being used.
 - The GitHub repo was renamed from `OpenScapper` to `ScrapeScout` the same day; GitHub redirects the old links.
 
+## D-009: Firecrawl as a separate, optional browser (2026-12-28)
+- Status: accepted
+- Firecrawl is AGPL-3.0 and ScrapeScout is MIT, so it is run unmodified as its own container and used over HTTP; none of its code is copied. The image is pinned by digest because its request format is internal to Firecrawl.
+- Its hosted service is not used: it costs money and would send the visited addresses to a third party.
+
 ## D-008: Free sources first (2026-12-25)
 - Status: accepted
 - `find` must work without paid keys. OpenStreetMap answers "which businesses are there", SearXNG on the user's own computer answers "which profiles match", platforms with their own search are asked directly.
