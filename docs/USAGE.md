@@ -2,9 +2,9 @@
 
 ## Install
 ```
-pip install .                 # core
+pip install scrapescout       # or `pip install .` in a checkout
 scrapling install            # optional: downloads a browser for sites that need one
-pip install ".[ai]"           # LLM extraction fallback
+pip install "scrapescout[ai]" # LLM extraction fallback
 ```
 Settings live in a `.env` file (see `.env.example`). A source checkout uses its own `.env`; an installed copy uses `./.env` if present, otherwise `~/.scrapescout/.env`. Override with `SCRAPESCOUT_ENV=/path/to/file`.
 
@@ -95,6 +95,6 @@ Older `OPENSCRAPPER_*` and `SCOUT_*` names still work, and an existing `~/.opens
 - Scraping can break a site's terms of service. Respect them and applicable privacy law when contacting people.
 
 ### Releasing a new version (maintainer)
-1. Once only: on PyPI, add a [pending trusted publisher](https://pypi.org/manage/account/publishing/) with project `scrapescout`, owner `ayushks1ngh`, repository `ScrapeScout`, workflow `release.yml`, environment `pypi`.
+1. Once only: create a PyPI API token and save it with `gh secret set PYPI_API_TOKEN -R ayushks1ngh/ScrapeScout`. It asks for the token without showing it.
 2. Set the version in `scrapescout/version.py` and merge it.
 3. Publish a GitHub release with the tag `v` + version, for example `v2.0.0`. The workflow tests, builds and uploads it.

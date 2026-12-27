@@ -1,6 +1,6 @@
-# Publishes to PyPI when a GitHub release is published. No password is stored: PyPI trusts this workflow.
-# One-time setup at https://pypi.org/manage/account/publishing/
-#   project scrapescout, owner ayushks1ngh, repository ScrapeScout, workflow release.yml, environment pypi
+# Publishes to PyPI when a GitHub release is published.
+# Uses the repository secret PYPI_API_TOKEN. Without it, PyPI's trusted publishing is tried instead
+# (https://pypi.org/manage/account/publishing/: workflow release.yml, environment pypi).
 name: Release
 on:
   release:
@@ -39,3 +39,5 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          password: ${{ secrets.PYPI_API_TOKEN }}

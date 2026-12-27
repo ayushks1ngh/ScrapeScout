@@ -25,14 +25,14 @@ Lead generation for appointment setters and outbound sales, built around scraper
 Needs Python 3.10 or newer.
 
 ```
-pip install git+https://github.com/ayushks1ngh/ScrapeScout
+pip install scrapescout
 scrapescout                  # interactive menu
 scrapescout find "dentists in Pune"
 scrapescout lead https://example.com/about
 scrapescout check            # which platforms work from your connection
 ```
 
-Optional: `scrapling install` downloads a browser for sites that need one, and `pip install ".[ai]"` from a checkout adds the LLM fallback.
+Optional: `scrapling install` downloads a browser for sites that need one, and `pip install "scrapescout[ai]"` adds the LLM fallback.
 
 Or run from source:
 
