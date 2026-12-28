@@ -5,6 +5,8 @@ Newest first. One entry per work session: what changed, what's next, blockers.
 ## 2026-12-28
 - 2.0.0 is on PyPI.
 - Optional Firecrawl browser (`firecrawl start`). Measured first: 2 of 38 sites without an email recovered, none in a fresh test of 76 businesses, no time lost. Kept optional for that reason; the full five-container Firecrawl server would add nothing we use.
+- Bluesky added through its open API: people search and profiles, no login. Tried live.
+- X profiles through Agent Reach with the user's own login, off by default. Checked against the output code of Agent Reach 1.6.3, **not** tried live: that needs an X login.
 - Forwarding pages are followed, more placeholders are ignored, the branch named in the web address is preferred.
 
 ## 2026-12-25

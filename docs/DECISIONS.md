@@ -9,6 +9,13 @@ Format: ID, date, status, decision, why, alternatives.
 - Compatibility: `OPENSCRAPPER_*` and `SCOUT_*` settings are still read, and an existing `~/.openscrapper` folder keeps being used.
 - The GitHub repo was renamed from `OpenScapper` to `ScrapeScout` the same day; GitHub redirects the old links.
 
+## D-010: X only through the user's own Agent Reach (2026-12-28)
+- Status: accepted
+- X needs a login. Agent Reach (MIT) is called as a separate program the user installs and signs in to; it is not a dependency and none of its code is copied.
+- It must be switched on in ScrapeScout too, because its first call downloads a browser and may copy a login from Chrome, and because the user's account is at risk.
+- A refusal, rate limit or missing login ends X for that run; it is not retried another way.
+- Its Facebook reader (name and follower count only) and LinkedIn reader (jobs only) give no contactable leads, so they are not used.
+
 ## D-009: Firecrawl as a separate, optional browser (2026-12-28)
 - Status: accepted
 - Firecrawl is AGPL-3.0 and ScrapeScout is MIT, so it is run unmodified as its own container and used over HTTP; none of its code is copied. The image is pinned by digest because its request format is internal to Firecrawl.
