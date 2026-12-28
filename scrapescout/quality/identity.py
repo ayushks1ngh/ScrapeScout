@@ -22,7 +22,7 @@ POSSIBLE = 0.6  # not enough to merge, enough to tell the user about
 # domains that say nothing about identity: socials and link aggregators
 SHARED_DOMAINS = {
     'instagram.com', 'tiktok.com', 'youtube.com', 'linkedin.com', 'github.com', 'twitch.tv',
-    'pinterest.com', 'linktr.ee', 'beacons.ai', 'bit.ly', 'facebook.com', 'twitter.com', 'x.com',
+    'pinterest.com', 'linktr.ee', 'beacons.ai', 'bit.ly', 'facebook.com', 'bsky.app', 'twitter.com', 'x.com',
     'wa.me', 'gmail.com', 'calendly.com', 'stan.store', 'carrd.co',
 }
 LINK_IN_BIO = {'linktree', 'stan', 'linkr', 'biolink'}

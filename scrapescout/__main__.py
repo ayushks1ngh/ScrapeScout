@@ -26,6 +26,7 @@ if _args:
         print('       scrapescout find "<query>" [--limit N] [--new]   Describe the leads you want')
         print("       scrapescout search-server start|stop   Free private search for `find` (needs Docker)")
         print("       scrapescout firecrawl start|stop   Read sites that need a real browser (needs Docker)")
+        print("       scrapescout agentreach on|off      Read X profiles with your own login (needs Agent Reach)")
         print("       scrapescout block|unblock <who>   Do-not-contact list; `blocked` shows it")
         print("       scrapescout check [--json]   Test which platforms work from your connection")
         print()
@@ -53,7 +54,7 @@ from scrapescout.cli.flows import (  # noqa: E402
     scrape_linktree_interactive, scrape_pinterest_interactive, scrape_from_file)
 from scrapescout.cli.settings import settings_menu, view_exports  # noqa: E402
 from scrapescout.cli.smart import (  # noqa: E402
-    smart_scrape_interactive, _lead_json, _run_block, _run_check, _run_find, _run_firecrawl, _run_search_server, find_leads_interactive,
+    smart_scrape_interactive, _lead_json, _run_block, _run_check, _run_find, _run_firecrawl, _run_agentreach, _run_search_server, find_leads_interactive,
     lead_from_url_interactive, scraper_health_interactive)
 from scrapescout.scrapers.stealth import ProxyUnavailable  # noqa: E402
 from rich.markup import escape  # noqa: E402
@@ -174,6 +175,8 @@ def _run():
         sys.exit(0 if _run_block(_args[0].lower(), _args[1:]) else 1)
     if _args and _args[0].lower() == 'search-server':
         sys.exit(0 if _run_search_server(_args[1].lower() if len(_args) > 1 else '') else 1)
+    if _args and _args[0].lower() == 'agentreach':
+        sys.exit(0 if _run_agentreach(_args[1].lower() if len(_args) > 1 else '') else 1)
     if _args and _args[0].lower() == 'firecrawl':
         sys.exit(0 if _run_firecrawl(_args[1].lower() if len(_args) > 1 else '') else 1)
     if _args and _args[0].lower() == 'check':

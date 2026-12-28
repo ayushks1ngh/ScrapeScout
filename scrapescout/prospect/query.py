@@ -13,6 +13,7 @@ PLATFORM_WORDS = {
     'instagram': 'instagram', 'insta': 'instagram', 'ig': 'instagram',
     'tiktok': 'tiktok', 'youtube': 'youtube', 'yt': 'youtube', 'linkedin': 'linkedin',
     'github': 'github', 'twitch': 'twitch', 'pinterest': 'pinterest', 'linktree': 'linktree',
+    'bluesky': 'bluesky', 'bsky': 'bluesky', 'twitter': 'twitter',
 }
 DEFAULT_PLATFORMS = ['instagram', 'tiktok', 'youtube']
 
@@ -74,7 +75,8 @@ _PLATFORM_LIST = rf'(?:{_PLATFORM})\b(?:\s*(?:,\s*(?:or|and)?|or|and|&|/)\s*(?:{
 _EXCLUDED = re.compile(rf'\b(?:but\s+)?(?:not\s+(?:(?:on|from|using)\s+)?|except\s+(?:(?:for|on)\s+)?|excluding\s+|'
                        rf'without\s+|no\s+)({_PLATFORM_LIST})', re.I)
 _ON_PLATFORMS = re.compile(rf'\b(?:on|from|via|using|across)\s+(?:both\s+)?({_PLATFORM_LIST})', re.I)
-_UNSUPPORTED = re.compile(r'\b(?:on|from|via)\s+(twitter|x|facebook|snapchat|threads|reddit|bluesky)\b(?![\w-])', re.I)
+_ON_X = re.compile(r'\b(on|from|via|using|except|not)\s+x(?:\.com)?(?![\w.-])', re.I)   # a lone "x" elsewhere is just a letter
+_UNSUPPORTED = re.compile(r'\b(?:on|from|via)\s+(facebook|snapchat|threads|reddit)\b(?![\w-])', re.I)
 # "linkedin ghostwriters": the platform is what they work on, so it stays in the search words
 _PLATFORM_JOB = re.compile(
     rf'\b({_PLATFORM})(?=\s+(?:ads?|seo|shop|growth|marketing|automation|ghostwrit\w*|editors?|managers?|marketers?|'
@@ -280,6 +282,7 @@ def _platform_names(text: str) -> List[str]:
 def _platforms(text: str) -> Tuple[List[str], str, List[str]]:
     """Returns (platforms to search, text without the platform phrases, notes)."""
     notes: List[str] = []
+    text = _ON_X.sub(r'\1 twitter', text)
     excluded = [p for m in _EXCLUDED.finditer(text) for p in _platform_names(m.group(1))]
     text = _EXCLUDED.sub(' ', text)
     if excluded:

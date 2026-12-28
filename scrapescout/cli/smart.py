@@ -99,8 +99,9 @@ def _run_find(query: str, limit: int, confirm: bool = True, new_only: bool = Fal
     if not leads:
         if problems:
             console.print("[yellow]No leads, because the search did not work.[/yellow]")
-            console.print("[dim]For free, dependable searches run: [bold]scrapescout search-server start[/bold] "
-                          "(needs Docker).[/dim]")
+            if set(problems) - {'twitter', 'bluesky', 'openstreetmap'}:      # the ones a search server helps with
+                console.print("[dim]For free, dependable searches run: [bold]scrapescout search-server start[/bold] "
+                              "(needs Docker).[/dim]")
         elif st.get('already_exported') and not st['discovered']:
             console.print("[yellow]Everyone this search finds is already in an earlier export. Try other words or another place.[/yellow]")
         elif not st['discovered']:
@@ -242,6 +243,25 @@ def _run_firecrawl(action: str) -> bool:
     except firecrawl.ServerError as exc:
         console.print(f"[red]✗ {escape(str(exc))}[/red]")
         return False
+
+
+def _run_agentreach(action: str) -> bool:
+    from scrapescout import agentreach
+    if action == 'on':
+        try:
+            agentreach.turn_on()
+        except agentreach.NotReady as exc:
+            console.print(f"[red]✗[/red] {escape(str(exc))}")
+            return False
+        console.print("[green]✓[/green] X profiles are now read through Agent Reach, with your own X login.\n"
+                      "[yellow]X does not allow automated reading and may limit or close the account used. "
+                      "Use a second account, and small searches.[/yellow]")
+    elif action == 'off':
+        console.print("[green]✓[/green] X is off." if agentreach.turn_off() else "[dim]It was not on.[/dim]")
+    else:
+        console.print("Usage: scrapescout agentreach on|off")
+        return False
+    return True
 
 
 def _run_search_server(action: str) -> bool:

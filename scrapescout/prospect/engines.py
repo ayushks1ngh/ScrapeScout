@@ -213,11 +213,19 @@ def twitch(plan: SearchPlan, limit: int) -> List[str]:
         raise SearchBlocked(f'Twitch could not be reached ({type(exc).__name__})') from None
 
 
+def bluesky(plan: SearchPlan, limit: int) -> List[str]:
+    from scrapescout.scrapers.bluesky import search_people
+    try:
+        return [f'https://bsky.app/profile/{handle}' for handle in search_people(plan.search_text(), limit)]
+    except (requests.exceptions.RequestException, ValueError) as exc:
+        raise SearchBlocked(f'Bluesky could not be searched ({type(exc).__name__})') from None
+
+
 def native(platform: str) -> Optional[Callable[[SearchPlan, int], List[str]]]:
     """The platform's own search, when it has one we can use."""
     if platform == 'youtube' and not env('YOUTUBE_KEY').strip():
         return None
-    return {'github': github, 'twitch': twitch, 'youtube': youtube}.get(platform)
+    return {'github': github, 'twitch': twitch, 'youtube': youtube, 'bluesky': bluesky}.get(platform)
 
 
 # ---- choice ----------------------------------------------------------------

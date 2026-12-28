@@ -17,12 +17,15 @@ _RULES = [
     ('twitch', r'(^|\.)twitch\.tv$', rf'^/{_SEG}/?$'),
     ('linktree', r'(^|\.)linktr\.ee$', rf'^/{_SEG}/?$'),
     ('pinterest', r'(^|\.)pinterest\.[a-z.]+$', rf'^/{_SEG}/?$'),
+    ('bluesky', r'^bsky\.app$', r'^/profile/([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/?$'),
+    ('twitter', r'^(?:(?:www|mobile)\.)?(?:twitter|x)\.com$', r'^/@?(\w{1,15})/?$'),
 ]
 
 # first path segments that are site features, not accounts
 _RESERVED = {'p', 'reel', 'reels', 'explore', 'accounts', 'about', 'login', 'signup', 'directory',
              'topics', 'marketplace', 'orgs', 'features', 'pricing', 'settings', 'search', 'pin',
-             'videos', 'directory', 'downloads', 'jobs', 'turbo', 'privacy', 'help', 'legal'}
+             'videos', 'directory', 'downloads', 'jobs', 'turbo', 'privacy', 'help', 'legal',
+             'home', 'i', 'intent', 'share', 'hashtag', 'notifications', 'messages', 'compose', 'tos'}
 
 
 @dataclass(frozen=True)
