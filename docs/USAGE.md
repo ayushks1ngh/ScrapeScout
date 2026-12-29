@@ -14,6 +14,7 @@ Settings live in a `.env` file (see `.env.example`). A source checkout uses its 
 | `scrapescout` | Interactive menu |
 | `scrapescout find "<query>" [--limit N] [--new]` | Describe the leads you want; writes a ranked `prospects_*.csv` |
 | `scrapescout search-server start\|stop` | Free private web search for `find` (needs Docker) |
+| `scrapescout firecrawl start\|stop` | Real browser for sites that need one (needs Docker) |
 | `scrapescout block\|unblock <who>`, `blocked` | Do-not-contact list |
 | `scrapescout lead <url>` | Normalized lead (JSON) from a profile link or any page |
 | `scrapescout check [--json]` | Reads one well-known public account per platform and tries each search engine, so you can see what works from your connection |
@@ -42,6 +43,12 @@ The search server is [SearXNG](https://docs.searxng.org/). It runs in Docker, on
 Optional: `SCRAPESCOUT_YOUTUBE_KEY` (YouTube Data API, free daily quota), `SCRAPESCOUT_BRAVE_KEY` (Brave Search, paid beyond its free allowance) or `SCRAPESCOUT_SEARXNG_URL` (a SearXNG server you already run).
 
 Business listings are © OpenStreetMap contributors under the [ODbL](https://www.openstreetmap.org/copyright). Keep the `data_credit` column when you share them.
+
+### Sites that need a real browser (optional)
+```
+scrapescout firecrawl start      # free, needs Docker; `stop` removes it
+```
+This runs the browser service of the open-source [Firecrawl](https://github.com/firecrawl/firecrawl) project on your computer (one container, at most 1.5 GB of memory, reachable only from your computer). ScrapeScout asks it only for business sites that are empty until their scripts run or whose certificate chain is incomplete. Expect a small gain: in a test it found the email for 2 of 38 sites that had given none, and for none in a second test of 76 businesses. Sites that refuse access or hide their email from scrapers are still left alone, and it is not used when a proxy is set.
 
 ### Continuing a search
 Finished leads are kept in `leads.db`. If a search stops, run it again: leads from the last 7 days are reused, not scraped again. `--new` leaves out everyone who was in an earlier export. Stored leads are deleted after 90 days (`SCRAPESCOUT_REUSE_DAYS`, `SCRAPESCOUT_KEEP_DAYS`).

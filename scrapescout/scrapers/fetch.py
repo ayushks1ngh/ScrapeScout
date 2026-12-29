@@ -157,6 +157,10 @@ def engine_mode() -> str:
 _throttle = ratelimit.HostThrottle()
 
 
+def known_unreachable(url: str) -> bool:
+    return time.monotonic() < _unreachable.get(urlparse(url).hostname or '', 0)
+
+
 def _run_tier(tier, url, timeout, headers, public_only=False):
     """One tier, politely: wait for the host, retry rate-limit/server errors with backoff."""
     _throttle.min_interval = number('HOST_DELAY', 0.3)
@@ -205,7 +209,7 @@ def fetch(url: str, mode: Optional[str] = None, timeout: int = 20,
         ladder = [t for t in ladder if t in ('http', 'legacy')] or ['http', 'legacy']
 
     host = urlparse(url).hostname or ''
-    if time.monotonic() < _unreachable.get(host, 0):
+    if known_unreachable(url):
         return None
 
     last = None

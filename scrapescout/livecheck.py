@@ -50,6 +50,7 @@ def check_platform(platform: str, scraper: Optional[Callable[[str], Optional[dic
 
 
 def check_search() -> List[Check]:
+    from scrapescout import firecrawl
     from scrapescout.prospect import engines, places
     from scrapescout.prospect.query import parse_query
     out = []
@@ -61,6 +62,12 @@ def check_search() -> List[Check]:
         except engines.SearchBlocked as exc:
             status, detail = 'failed', str(exc)
         out.append(Check(f'search: {name}', status, detail, time.monotonic() - start))
+    if firecrawl.saved_url():
+        start = time.monotonic()
+        text = firecrawl.render('https://example.com/')
+        out.append(Check('firecrawl browser', 'working' if 'Example Domain' in text else 'failed',
+                         f'{len(text)} characters read' if text else 'no page came back; try: scrapescout firecrawl start',
+                         time.monotonic() - start))
     start = time.monotonic()
     try:
         found = places.find(parse_query('yoga studios in Austin'), limit=50)

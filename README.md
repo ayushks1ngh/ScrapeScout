@@ -50,6 +50,8 @@ Local businesses (OpenStreetMap), GitHub and Twitch need no setup. For Instagram
 scrapescout search-server start
 ```
 
+Optional: `scrapescout firecrawl start` runs [Firecrawl](https://github.com/firecrawl/firecrawl)'s open-source browser on your computer for the few business sites that only work in one.
+
 No API keys or paid services are needed. Details: [docs/USAGE.md](https://github.com/ayushks1ngh/ScrapeScout/blob/main/docs/USAGE.md).
 
 ## Usage

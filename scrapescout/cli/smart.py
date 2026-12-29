@@ -227,6 +227,23 @@ def _run_block(command: str, targets) -> bool:
         return ok
 
 
+def _run_firecrawl(action: str) -> bool:
+    from scrapescout import firecrawl
+    try:
+        if action == 'start':
+            url = firecrawl.start(say=lambda text: console.print(f"[dim]{text}[/dim]"))
+            console.print(f"[green]✓[/green] Firecrawl's browser is running at {url}. Business sites that need one will use it.")
+        elif action == 'stop':
+            console.print("[green]✓[/green] Firecrawl's browser removed." if firecrawl.stop() else "[dim]It was not set up.[/dim]")
+        else:
+            console.print("Usage: scrapescout firecrawl start|stop")
+            return False
+        return True
+    except firecrawl.ServerError as exc:
+        console.print(f"[red]✗ {escape(str(exc))}[/red]")
+        return False
+
+
 def _run_search_server(action: str) -> bool:
     from scrapescout import searchserver
     try:
