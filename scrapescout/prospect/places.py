@@ -122,7 +122,7 @@ def kind_of(plan: SearchPlan) -> Optional[Tuple[Tuple[str, ...], str, Tuple[str,
 
 
 def applies(plan: SearchPlan) -> bool:
-    return bool(plan.location and kind_of(plan) and set(plan.platforms) - {'github', 'twitch', 'linkedin'})
+    return bool(plan.location and kind_of(plan) and set(plan.platforms) - {'github', 'twitch', 'linkedin', 'bluesky', 'twitter'})
 
 
 def _request(name: str, method: str, url: str, timeout: int, **kw) -> Any:

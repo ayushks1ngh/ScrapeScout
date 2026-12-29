@@ -18,6 +18,8 @@ _MAILTO = re.compile(r'href=["\']mailto:([^"\'?\s]+)', re.IGNORECASE)
 _SITE_BUILDERS = {'wix', 'squarespace', 'wordpress', 'wordpressdotcom', 'shopify', 'godaddy', 'weebly', 'webflow'}
 # scrapers that run the whole extraction ladder themselves
 SELF_HEALING = {'instagram', 'tiktok', 'youtube', 'pinterest'}
+# read through an API or a login: their web page has nothing for a visitor
+NO_PAGE = {'bluesky', 'twitter'}
 
 
 @dataclass
@@ -28,11 +30,12 @@ class LeadResult:
 
 
 def _platform_scraper(platform: str) -> Optional[Callable[[str], Optional[Dict]]]:
-    from scrapescout import scrapers as s
+    from scrapescout import agentreach, scrapers as s
     return {
         'instagram': s.scrape_instagram, 'tiktok': s.scrape_tiktok, 'linkedin': s.scrape_linkedin,
         'github': s.scrape_github, 'youtube': s.scrape_youtube, 'twitch': s.scrape_twitch,
         'linktree': s.scrape_linktree, 'pinterest': s.scrape_pinterest,
+        'bluesky': s.scrape_bluesky, 'twitter': agentreach.scrape_profile,
     }.get(platform)
 
 
@@ -100,8 +103,8 @@ def lead_from_url(url: str, llm: Optional[Callable] = default_llm,
         if lead:
             lead.setdefault('profile_url', d.url)
             return LeadResult(lead, d.platform, 'primary')
-        if scraper and d.platform in SELF_HEALING:
-            return LeadResult(None, d.platform, 'none')   # it already tried every tier on this page
+        if scraper and d.platform in SELF_HEALING | NO_PAGE:
+            return LeadResult(None, d.platform, 'none')   # it already tried everything there is
 
     if fetcher is None:
         from scrapescout.scrapers.fetch import fetch as fetcher

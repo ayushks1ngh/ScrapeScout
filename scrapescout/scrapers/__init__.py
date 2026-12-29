@@ -10,6 +10,8 @@ Supported platforms:
     - Twitch
     - Linktree (+ Stan, etc.)
     - Pinterest
+    - Bluesky
+    - X (through Agent Reach, with the user's own login)
 """
 
 from importlib import import_module
@@ -25,6 +27,7 @@ _SCRAPERS = {
     "scrape_linktree": ("linktree", "scrape_linktree"),
     "scrape_linkbio": ("linktree", "scrape_all"),
     "scrape_pinterest": ("pinterest", "scrape_profile"),
+    "scrape_bluesky": ("bluesky", "scrape_profile"),
 }
 
 __all__ = list(_SCRAPERS)

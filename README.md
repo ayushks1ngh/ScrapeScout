@@ -44,7 +44,7 @@ cp .env.example .env
 ```
 
 ### Free search for `find`
-Local businesses (OpenStreetMap), GitHub and Twitch need no setup. For Instagram, TikTok, YouTube and LinkedIn, start your own free search server once (needs Docker):
+Local businesses (OpenStreetMap), Bluesky, GitHub and Twitch need no setup. For Instagram, TikTok, YouTube and LinkedIn, start your own free search server once (needs Docker):
 
 ```
 scrapescout search-server start
@@ -76,11 +76,13 @@ Interactive CLI for scraping profiles, enriching leads with contact info, and ex
 | YouTube | None | channel name, description, subscribers, email, links |
 | Twitch | None | profile, bio, followers, partner/affiliate status, social links |
 | Pinterest | None | profile, bio, followers, pins, website |
+| Bluesky | None | profile, bio, followers, email, website |
+| X (Twitter) | Your own login, through [Agent Reach](https://github.com/Panniantong/Agent-Reach) | profile, bio, followers, email, website |
 | Linktree | None | all link-in-bio platforms (Linktree, Stan, Linkr, Bio.link) |
 
 ## Features
 
-- 8 platform scrapers with consistent output format
+- 10 platform scrapers with consistent output format
 - Email enrichment with an SMTP check that reports `valid`, `invalid`, `catch_all` or `unknown` (no paid API needed)
 - Company domain detection from headline/bio
 - Email pattern detection (first.last@company.com patterns)

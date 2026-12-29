@@ -19,6 +19,7 @@ ACCOUNTS = {
     'pinterest': ('etsy', ('full_name', 'bio', 'follower_count', 'website')),
     'github': ('python', ('full_name', 'follower_count', 'website')),
     'twitch': ('twitch', ('full_name', 'bio', 'follower_count', 'links')),
+    'bluesky': ('bsky.app', ('full_name', 'bio', 'follower_count')),
     'linktree': ('linktr.ee', ('full_name', 'links')),
 }
 

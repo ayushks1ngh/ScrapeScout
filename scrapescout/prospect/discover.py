@@ -4,6 +4,7 @@ from functools import partial
 from typing import Any, Callable, Dict, List, Optional
 
 from scrapescout.lead.detect import Detected, detect
+from scrapescout import agentreach
 from scrapescout.prospect import engines, places
 from scrapescout.prospect.engines import SearchBlocked, WebSearch, parse_results  # noqa: F401  (public names)
 from scrapescout.prospect.query import SearchPlan
@@ -18,6 +19,8 @@ SITE_FILTERS = {
     'twitch': 'site:twitch.tv',
     'pinterest': 'site:pinterest.com',
     'linktree': 'site:linktr.ee',
+    'bluesky': 'site:bsky.app/profile',
+    'twitter': 'site:x.com',
 }
 search = engines.duckduckgo
 
@@ -66,8 +69,10 @@ def discover(plan: SearchPlan, per_platform: int = 10, pages: int = 0,
     for platform in plan.platforms:
         seen, picked = set(), []
         try:
+            if platform == 'twitter':
+                agentreach.check_ready()     # no use finding profiles we can't open
             urls = _candidates(plan, platform, per_platform, pages, web, native=fetcher is None)
-        except SearchBlocked as exc:
+        except (SearchBlocked, agentreach.NotReady) as exc:
             result.problems[platform] = str(exc)
             urls = []
         for url in urls:

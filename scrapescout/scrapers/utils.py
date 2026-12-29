@@ -79,7 +79,7 @@ LINK_IN_BIO_HOSTS = ('linktr.ee', 'stan.store', 'linkr.bio', 'bio.link')
 _NOT_A_WEBSITE = LINK_IN_BIO_HOSTS + (
     'beacons.ai', 'bit.ly', 'instagram.com', 'threads.net', 'threads.com', 'twitter.com', 'x.com', 'tiktok.com',
     'youtube.com', 'youtu.be', 'twitch.tv', 'github.com', 'linkedin.com', 'discord.gg', 'discord.com',
-    'spotify.com', 'soundcloud.com', 'facebook.com', 'fb.com', 'pinterest.com', 'snapchat.com', 'reddit.com',
+    'spotify.com', 'soundcloud.com', 'facebook.com', 'fb.com', 'pinterest.com', 'snapchat.com', 'reddit.com', 'bsky.app',
     'wa.me', 't.me', 'goo.gl', 'maps.google.com', 'patreon.com', 'apps.apple.com', 'play.google.com', 'amazon.com', 'amzn.to',
 )
 

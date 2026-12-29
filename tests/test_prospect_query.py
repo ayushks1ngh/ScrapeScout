@@ -131,7 +131,11 @@ def test_near_me_is_not_a_place():
     ('linkedin ghostwriters', ['linkedin'], 'linkedin ghostwriters'),
     ('linkedin ghostwriters on instagram', ['instagram'], 'linkedin ghostwriters'),
     ('chefs with 5k+ instagram followers', ['instagram'], 'chefs'),
-    ('nurses on twitter', DEFAULT_PLATFORMS, 'nurses'),
+    ('nurses on twitter', ['twitter'], 'nurses'),
+    ('nurses on x with 5k+ followers', ['twitter'], 'nurses'),
+    ('nurses on x-ray teams', DEFAULT_PLATFORMS, 'nurses x-ray teams'),
+    ('illustrators on bluesky', ['bluesky'], 'illustrators'),
+    ('nurses on reddit', DEFAULT_PLATFORMS, 'nurses'),
 ])
 def test_platforms_left_out_or_part_of_the_topic(text, platforms, terms):
     p = parse_query(text)
